@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.8.1] — 2026-06-30
+
+### Fixed
+- **Refresh now rebuilds the open day panel.** Previously, clicking Refresh re-fetched the week data and re-rendered the heatmap but left the open day panel's DOM untouched — so an unsaved tag (or description/billable) change appeared to persist through a refresh, even though it was never saved to ClickUp. Refresh now re-opens the active day panel from the freshly fetched data, discarding any unsaved edits and showing the true current values.
+
+---
+
 ## [1.8.0] — 2026-06-30
 
 ### Added

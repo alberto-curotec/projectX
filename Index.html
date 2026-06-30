@@ -1002,6 +1002,12 @@ function loadDeveloperWeek() {
       hideLoading();
       document.getElementById('btnRefresh').classList.remove('loading');
       renderTimeScreen();
+      // If a day panel is open, rebuild it from the fresh data (discards unsaved edits)
+      const dayKey = state.selectedDayKey;
+      if (dayKey !== null) {
+        const dayIdx = DAY_KEYS.indexOf(dayKey);
+        if (dayIdx >= 0) openDayPanel(dayKey, dayIdx);
+      }
     })
     .withFailureHandler(err => {
       hideLoading();
