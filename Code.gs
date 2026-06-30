@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.7.0
+// Version: 1.8.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -60,6 +60,15 @@ function setFavorites(ids) {
 
 function getTeamId() {
   return getConfig().TEAM_ID;
+}
+
+function getWorkspaceTags() {
+  const cfg  = getConfig();
+  const data = clickupGet('/team/' + cfg.TEAM_ID + '/time_entries/tags');
+  return (data.data || [])
+    .map(function(t) { return t.name; })
+    .filter(Boolean)
+    .sort(function(a, b) { return a.localeCompare(b); });
 }
 
 function toggleFavorite(userId) {

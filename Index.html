@@ -496,15 +496,53 @@
   .field-input:focus { outline: none; border-color: var(--accent); }
   .field-input.dirty { border-color: var(--yellow); }
 
-  .tags-input {
+  /* ── Tag single-select dropdown ──────────────────────────── */
+  .tag-dd { position: relative; flex: 1; }
+  .tag-dd-toggle {
+    display: flex; align-items: center; gap: 6px;
+    min-height: 28px; padding: 3px 8px;
     background: var(--surface2); border: 1px solid var(--border);
-    color: var(--text); font-family: 'DM Mono', monospace;
-    font-size: 11px; padding: 4px 8px;
-    border-radius: 5px; flex: 1;
-    transition: border-color .15s;
+    border-radius: 5px; cursor: pointer; transition: border-color .15s;
   }
-  .tags-input:focus { outline: none; border-color: var(--accent); }
-  .tags-input.dirty { border-color: var(--yellow); }
+  .tag-dd-toggle:hover { border-color: var(--border2); }
+  .tag-dd-toggle.open { border-color: var(--accent); }
+  .tag-dd-toggle.dirty { border-color: var(--yellow); }
+  .tag-dd-chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+  .tag-chip {
+    font-family: 'DM Mono', monospace; font-size: 10px; font-weight: 500;
+    color: var(--accent); background: var(--accent-dim);
+    padding: 1px 7px; border-radius: 3px; white-space: nowrap; line-height: 1.5;
+  }
+  .tag-chip.foreign { color: var(--yellow); background: rgba(234,179,8,.12); }
+  .tag-dd-placeholder { font-size: 11px; color: var(--muted); }
+  .tag-dd-arrow { font-size: 10px; color: var(--muted); flex-shrink: 0; }
+  .tag-dd-menu {
+    display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+    background: var(--surface); border: 1px solid var(--border2);
+    border-radius: var(--radius); z-index: 20; max-height: 200px; overflow-y: auto;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  }
+  .tag-dd-menu.open { display: block; }
+  .tag-dd-opt {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; cursor: pointer; font-size: 11px;
+    font-family: 'DM Mono', monospace; transition: background .1s;
+  }
+  .tag-dd-opt:hover { background: var(--surface2); }
+  .tag-dd-opt.selected { color: var(--accent); }
+  .tag-dd-opt.foreign { color: var(--yellow); }
+  .tag-dd-radio {
+    width: 12px; height: 12px; border-radius: 50%;
+    border: 1.5px solid var(--border2); flex-shrink: 0; position: relative;
+  }
+  .tag-dd-opt.selected .tag-dd-radio { border-color: var(--accent); }
+  .tag-dd-opt.selected .tag-dd-radio::after {
+    content: ''; position: absolute; inset: 2px;
+    border-radius: 50%; background: var(--accent);
+  }
+  .tag-dd-empty, .tag-dd-loading {
+    padding: 12px 10px; text-align: center; font-size: 11px; color: var(--muted);
+  }
 
   .toggle { position: relative; width: 34px; height: 18px; flex-shrink: 0; }
   .toggle input { display: none; }
@@ -815,6 +853,8 @@ const state = {
   weekData:      null,          // { byDay, entries, targets, weekStartMs }
   selectedDayKey: null,
   teamId:        null,             // ClickUp team ID (for task URLs)
+  workspaceTags: null,             // cached tag list (null = not fetched yet)
+  tagsLoading:   false,
 };
 
 // ── Boot ───────────────────────────────────────────────────────
@@ -1073,16 +1113,16 @@ function openDayPanel(dayKey, dayIdx) {
   entries.forEach(e => { html += renderEntryRow(e); });
   body.innerHTML = html;
 
-  body.querySelectorAll('.field-input, .tags-input').forEach(el => {
-    el.addEventListener('input', () => markDirty(el));
-  });
   body.querySelectorAll('.field-input').forEach(el => {
+    el.addEventListener('input', () => markDirty(el));
     autoResize(el);
     el.addEventListener('input', () => autoResize(el));
   });
   body.querySelectorAll('.billable-chk').forEach(el => {
     el.addEventListener('change', () => markDirtyById(el.dataset.eid));
   });
+
+  ensureTags();
 }
 
 function autoResize(el) {
@@ -1098,7 +1138,6 @@ function closePanel() {
 
 function renderEntryRow(e) {
   const hrs = (e.durationMs / 3600000).toFixed(2) + 'h';
-  const tagsVal = (e.tags || []).join(', ');
   const displayId = e.customId || e.taskId;
   const canSplit = e.durationMs >= 1800000; // >= 30 min
   return `<div class="entry-row" id="row-${e.id}">
@@ -1116,10 +1155,7 @@ function renderEntryRow(e) {
         </div>
         <div class="field-row">
           <span class="field-label">Tags</span>
-          <input type="text" class="tags-input"
-            data-eid="${e.id}" data-field="tags"
-            data-orig="${esc(tagsVal)}"
-            value="${esc(tagsVal)}" placeholder="tag1, tag2">
+          ${renderTagDD(e.id, e.tags || [], 'entry')}
         </div>
         <div class="field-row">
           <span class="field-label">Bill.</span>
@@ -1135,7 +1171,7 @@ function renderEntryRow(e) {
       <div class="entry-actions">
         <div class="entry-actions-left">
           <button class="btn-save" id="save-${e.id}" onclick="saveEntry('${e.id}')">Save</button>
-          ${canSplit ? `<button class="btn-split" onclick="toggleSplit('${e.id}', ${e.durationMs}, '${esc(e.description)}', '${esc(tagsVal)}', ${e.billable})">✂ Split</button>` : ''}
+          ${canSplit ? `<button class="btn-split" onclick="toggleSplit('${e.id}')">✂ Split</button>` : ''}
           <span class="save-status" id="status-${e.id}"></span>
         </div>
         <div id="delete-wrap-${e.id}">
@@ -1158,16 +1194,16 @@ function markDirtyById(eid) {
   const row  = document.getElementById('row-' + eid);
   if (!row) return;
   const desc = row.querySelector('[data-field="description"]');
-  const tags = row.querySelector('[data-field="tags"]');
+  const tagDd = row.querySelector('.tag-dd');
   const bill = row.querySelector('.billable-chk');
 
   const descDirty = desc && desc.value !== desc.dataset.orig;
-  const tagsDirty = tags && tags.value !== tags.dataset.orig;
+  const tagsDirty = tagDd && tagDd.dataset.current !== tagDd.dataset.orig;
   const billDirty = bill && String(bill.checked) !== bill.dataset.orig;
   const dirty = descDirty || tagsDirty || billDirty;
 
   if (desc) desc.classList.toggle('dirty', descDirty);
-  if (tags) tags.classList.toggle('dirty', tagsDirty);
+  if (tagDd) tagDd.querySelector('.tag-dd-toggle').classList.toggle('dirty', tagsDirty);
 
   const saveBtn = document.getElementById('save-' + eid);
   if (saveBtn) saveBtn.classList.toggle('enabled', dirty);
@@ -1179,9 +1215,9 @@ function markDirtyById(eid) {
 function saveEntry(eid) {
   const row     = document.getElementById('row-' + eid);
   const desc    = row.querySelector('[data-field="description"]')?.value;
-  const tagsRaw = row.querySelector('[data-field="tags"]')?.value || '';
+  const tagDd   = row.querySelector('.tag-dd');
   const bill    = row.querySelector('.billable-chk')?.checked;
-  const tags    = tagsRaw.split(',').map(t => t.trim()).filter(Boolean);
+  const tags    = tagDd ? JSON.parse(tagDd.dataset.current || '[]') : [];
 
   const saveBtn = document.getElementById('save-' + eid);
   const status  = document.getElementById('status-' + eid);
@@ -1195,12 +1231,11 @@ function saveEntry(eid) {
       saveBtn.textContent = 'Save';
 
       const descEl  = row.querySelector('[data-field="description"]');
-      const tagsEl  = row.querySelector('[data-field="tags"]');
       const billEl  = row.querySelector('.billable-chk');
       const billLbl = row.querySelector('.billable-label');
 
       if (descEl) { descEl.dataset.orig = descEl.value; descEl.classList.remove('dirty'); }
-      if (tagsEl) { tagsEl.dataset.orig = tagsEl.value; tagsEl.classList.remove('dirty'); }
+      if (tagDd)  { tagDd.dataset.orig = tagDd.dataset.current; tagDd.querySelector('.tag-dd-toggle').classList.remove('dirty'); }
       if (billEl) { billEl.dataset.orig = String(billEl.checked); }
       if (billLbl) billLbl.textContent = bill ? 'Billable' : 'Non-billable';
 
@@ -1220,7 +1255,7 @@ function saveEntry(eid) {
 
 const splitState = {};
 
-function toggleSplit(entryId, durationMs, description, tags, billable) {
+function toggleSplit(entryId) {
   const container = document.getElementById('split-' + entryId);
   if (!container) return;
 
@@ -1229,6 +1264,13 @@ function toggleSplit(entryId, durationMs, description, tags, billable) {
     delete splitState[entryId];
     return;
   }
+
+  const entry = (state.weekData?.entries || []).find(x => x.id === entryId);
+  if (!entry) return;
+  const durationMs  = entry.durationMs;
+  const description = entry.description || '';
+  const tags        = entry.tags || [];
+  const billable    = entry.billable;
 
   const STEP = 15 * 60 * 1000;
   const maxSplit = durationMs - STEP;
@@ -1240,9 +1282,6 @@ function toggleSplit(entryId, durationMs, description, tags, billable) {
     const label = h > 0 ? `${h}h ${m > 0 ? m + 'm' : ''}`.trim() : `${m}m`;
     options += `<option value="${ms}">${label}</option>`;
   }
-
-  const descText = decodeEsc(description);
-  const tagsText = decodeEsc(tags);
 
   splitState[entryId] = { resolvedTaskId: null, resolvedTaskName: null };
 
@@ -1262,11 +1301,11 @@ function toggleSplit(entryId, durationMs, description, tags, billable) {
     <div id="split-resolved-${entryId}"></div>
     <div class="split-row">
       <span class="split-label">Desc</span>
-      <textarea rows="1" id="split-desc-${entryId}">${esc(descText)}</textarea>
+      <textarea rows="1" id="split-desc-${entryId}">${esc(description)}</textarea>
     </div>
     <div class="split-row">
       <span class="split-label">Tags</span>
-      <input type="text" id="split-tags-${entryId}" value="${esc(tagsText)}" placeholder="tag1, tag2">
+      ${renderTagDD(entryId, tags, 'split')}
     </div>
     <div class="split-row">
       <span class="split-label">Bill.</span>
@@ -1282,6 +1321,8 @@ function toggleSplit(entryId, durationMs, description, tags, billable) {
       <span class="split-status" id="split-status-${entryId}"></span>
     </div>
   </div>`;
+
+  ensureTags();
 }
 
 function lookupTask(entryId) {
@@ -1315,8 +1356,8 @@ function executeSplit(entryId) {
 
   const splitMs     = Number(document.getElementById('split-dur-' + entryId).value);
   const description = document.getElementById('split-desc-' + entryId).value;
-  const tagsRaw     = document.getElementById('split-tags-' + entryId).value || '';
-  const tags        = tagsRaw.split(',').map(t => t.trim()).filter(Boolean);
+  const tagDd       = document.querySelector('#split-panel-' + entryId + ' .tag-dd');
+  const tags        = tagDd ? JSON.parse(tagDd.dataset.current || '[]') : [];
   const billable    = document.getElementById('split-bill-' + entryId).checked;
 
   const saveBtn  = document.getElementById('split-save-' + entryId);
@@ -1360,10 +1401,102 @@ function executeSplit(entryId) {
     });
 }
 
-function decodeEsc(str) {
-  const el = document.createElement('div');
-  el.innerHTML = str || '';
-  return el.textContent || '';
+// ── Tag single-select dropdown ───────────────────────────────
+
+function ensureTags() {
+  if (state.workspaceTags !== null || state.tagsLoading) { return; }
+  state.tagsLoading = true;
+  google.script.run
+    .withSuccessHandler(tags => {
+      state.workspaceTags = tags || [];
+      state.tagsLoading = false;
+      refreshAllTagMenus();
+    })
+    .withFailureHandler(() => {
+      state.workspaceTags = [];
+      state.tagsLoading = false;
+      refreshAllTagMenus();
+    })
+    .getWorkspaceTags();
+}
+
+function tagOptionList(selectedTags) {
+  const ws = state.workspaceTags || [];
+  const wsSet = {};
+  ws.forEach(t => { wsSet[t] = true; });
+  const foreign = selectedTags.filter(t => !wsSet[t]);
+  return { ws, foreign };
+}
+
+function renderTagDD(entryId, selectedTags, prefix) {
+  const sel = JSON.stringify(selectedTags);
+  return `<div class="tag-dd" data-eid="${entryId}" data-prefix="${prefix}"
+    data-orig='${esc(sel)}' data-current='${esc(sel)}'>
+    <div class="tag-dd-toggle">
+      <span class="tag-dd-chips">${tagChipsHtml(selectedTags)}</span>
+      <span class="tag-dd-arrow">▾</span>
+    </div>
+    <div class="tag-dd-menu">${tagMenuHtml(selectedTags)}</div>
+  </div>`;
+}
+
+function tagChipsHtml(selectedTags) {
+  if (!selectedTags.length) return '<span class="tag-dd-placeholder">Select tag…</span>';
+  const wsSet = {};
+  (state.workspaceTags || []).forEach(t => { wsSet[t] = true; });
+  return selectedTags.map(t => {
+    const foreign = state.workspaceTags !== null && !wsSet[t];
+    return `<span class="tag-chip${foreign ? ' foreign' : ''}">${esc(t)}</span>`;
+  }).join('');
+}
+
+function tagMenuHtml(selectedTags) {
+  if (state.workspaceTags === null) return '<div class="tag-dd-loading">Loading tags…</div>';
+  const r = tagOptionList(selectedTags);
+  if (!r.ws.length && !r.foreign.length) return '<div class="tag-dd-empty">No tags found</div>';
+  let html = '';
+  r.ws.forEach(t => {
+    const isSel = selectedTags.includes(t);
+    html += `<div class="tag-dd-opt${isSel ? ' selected' : ''}" data-tag="${esc(t)}">
+      <span class="tag-dd-radio"></span><span>${esc(t)}</span></div>`;
+  });
+  r.foreign.forEach(t => {
+    html += `<div class="tag-dd-opt foreign selected" data-tag="${esc(t)}">
+      <span class="tag-dd-radio"></span><span>${esc(t)} •</span></div>`;
+  });
+  return html;
+}
+
+function refreshAllTagMenus() {
+  document.querySelectorAll('.tag-dd').forEach(dd => {
+    const current = JSON.parse(dd.dataset.current || '[]');
+    dd.querySelector('.tag-dd-chips').innerHTML = tagChipsHtml(current);
+    dd.querySelector('.tag-dd-menu').innerHTML = tagMenuHtml(current);
+  });
+}
+
+function tagDDToggleMenu(dd) {
+  const menu   = dd.querySelector('.tag-dd-menu');
+  const toggle = dd.querySelector('.tag-dd-toggle');
+  const willOpen = !menu.classList.contains('open');
+  document.querySelectorAll('.tag-dd-menu.open').forEach(m => {
+    if (m !== menu) {
+      m.classList.remove('open');
+      m.closest('.tag-dd').querySelector('.tag-dd-toggle').classList.remove('open');
+    }
+  });
+  menu.classList.toggle('open', willOpen);
+  toggle.classList.toggle('open', willOpen);
+}
+
+function tagDDSelect(dd, tagName) {
+  const current = [tagName];
+  dd.dataset.current = JSON.stringify(current);
+  dd.querySelector('.tag-dd-chips').innerHTML = tagChipsHtml(current);
+  dd.querySelector('.tag-dd-menu').innerHTML = tagMenuHtml(current);
+  dd.querySelector('.tag-dd-menu').classList.remove('open');
+  dd.querySelector('.tag-dd-toggle').classList.remove('open');
+  if (dd.dataset.prefix === 'entry') markDirtyById(dd.dataset.eid);
 }
 
 // ── Delete time entry ────────────────────────────────────────
@@ -1420,6 +1553,24 @@ function executeDelete(entryId) {
 
 document.addEventListener('click', function(e) {
   if (!document.contains(e.target)) return;  // ignore clicks on just-removed nodes
+
+  // Tag dropdown: toggle menu
+  const ddToggle = e.target.closest('.tag-dd-toggle');
+  if (ddToggle) { tagDDToggleMenu(ddToggle.closest('.tag-dd')); return; }
+
+  // Tag dropdown: select option
+  const ddOpt = e.target.closest('.tag-dd-opt');
+  if (ddOpt) { tagDDSelect(ddOpt.closest('.tag-dd'), ddOpt.dataset.tag); return; }
+
+  // Close any open tag menu when clicking elsewhere
+  document.querySelectorAll('.tag-dd-menu.open').forEach(m => {
+    const dd = m.closest('.tag-dd');
+    if (dd && !dd.contains(e.target)) {
+      m.classList.remove('open');
+      dd.querySelector('.tag-dd-toggle').classList.remove('open');
+    }
+  });
+
   document.querySelectorAll('.delete-confirm').forEach(dc => {
     const wrap = dc.parentElement;
     if (wrap && !wrap.contains(e.target)) {
