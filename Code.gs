@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.6.2
+// Version: 1.7.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -319,4 +319,12 @@ function splitTimeEntry(payload) {
   }
 
   return { ok: true, newEntryId: newEntryId };
+}
+
+// ── Delete time entry ───────────────────────────────────────
+
+function deleteTimeEntry(entryId) {
+  const cfg = getConfig();
+  clickupDelete('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId);
+  return { ok: true };
 }

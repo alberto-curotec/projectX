@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.7.0] — 2026-06-30
+
+### Added
+- **Tag dropdown**: Tags field replaced with a multi-select dropdown populated from ClickUp space-level tags; selected tags shown as styled chips, pick-only (no free-text entry)
+- **Delete time entry**: Trash icon on each entry row (opposite end from Save) with inline two-step confirmation — click trash → "Delete?" pill + "✕" cancel, with click-outside and 4-second auto-revert safety net; refreshes the week view after deletion
+- New `CLICKUP_SPACE_ID` required in Config sheet — used to fetch the canonical tag list from the ClickUp space
+
+### Backend (Code.gs)
+- New `getSpaceTags()` — fetches tag names from `GET /space/{spaceId}/tag`, returns sorted array
+- New `deleteTimeEntry(entryId)` — deletes a time entry via `DELETE /team/{teamId}/time_entries/{entryId}`
+- `getConfig()` now reads and validates `CLICKUP_SPACE_ID` from the Config sheet
+
+### Changed
+- Split panel now derives entry fields (description, tags, billable) from state instead of passing through onclick attributes — cleaner and avoids HTML-escaping edge cases
+- Tag dropdown used consistently in both entry edit rows and split panels
+
+---
+
 ## [1.6.2] — 2026-06-11
 
 ### Added
@@ -92,17 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 |---|---|
 | CLICKUP_API_TOKEN | pk_xxxxxxx |
 | CLICKUP_TEAM_ID | xxxxxxx |
-
----
-
-## [1.1.0] — 2026-05-29
-
-### Changed
-- `CLICKUP_API_TOKEN` and `CLICKUP_TEAM_ID` moved out of `Code.gs` and into a `Config` sheet in a separate Google Spreadsheet
-- `Code.gs` now only contains `SPREADSHEET_ID` — a non-secret pointer to where config lives
-- `getConfig()` reads the Config sheet at runtime and caches the result for the duration of the execution, so the sheet is only hit once per request
-- Error messages now tell you exactly which key is missing from the Config sheet if misconfigured
-- Updated README setup instructions to reflect the Config sheet approach
+| CLICKUP_SPACE_ID | xxxxxxx |
 
 ---
 
