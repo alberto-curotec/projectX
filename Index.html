@@ -1178,6 +1178,7 @@ function renderEntryRow(e) {
         <div class="entry-actions-left">
           <button class="btn-save" id="save-${e.id}" onclick="saveEntry('${e.id}')">Save</button>
           ${canSplit ? `<button class="btn-split" onclick="toggleSplit('${e.id}')">✂ Split</button>` : ''}
+          <button class="btn-split" onclick="toggleReassign('${e.id}')">↪ Reassign</button>
           <span class="save-status" id="status-${e.id}"></span>
         </div>
         <div id="delete-wrap-${e.id}">
@@ -1190,7 +1191,8 @@ function renderEntryRow(e) {
       ${hrs}
     </div>
   </div>
-  <div id="split-${e.id}"></div>`;
+  <div id="split-${e.id}"></div>
+  <div id="reassign-${e.id}"></div>`;
 }
 
 // ── Save entry ─────────────────────────────────────────────────
@@ -1405,6 +1407,108 @@ function executeSplit(entryId) {
       newTags:       tags,
       userId:        state.selectedUser?.id,
     });
+}
+
+// ── Reassign time entry to a different task ──────────────────
+
+const reassignState = {};
+
+function toggleReassign(entryId) {
+  const container = document.getElementById('reassign-' + entryId);
+  if (!container) return;
+
+  if (container.innerHTML) {
+    container.innerHTML = '';
+    delete reassignState[entryId];
+    return;
+  }
+
+  const entry = (state.weekData?.entries || []).find(x => x.id === entryId);
+  const currentId = entry ? (entry.customId || entry.taskId || '') : '';
+
+  reassignState[entryId] = { resolvedTaskId: null, resolvedTaskName: null };
+
+  container.innerHTML = `<div class="split-panel" id="reassign-panel-${entryId}">
+    <div class="split-title">↪ Reassign to another task</div>
+    <div class="split-row">
+      <span class="split-label">Current</span>
+      <span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--muted)">${esc(currentId || '—')}</span>
+    </div>
+    <div class="split-row">
+      <span class="split-label">New task</span>
+      <div class="task-input-wrap">
+        <input type="text" id="reassign-tid-${entryId}" placeholder="CTK-1234">
+        <button class="btn-lookup" onclick="lookupReassignTask('${entryId}')">Resolve</button>
+      </div>
+    </div>
+    <div id="reassign-resolved-${entryId}"></div>
+    <div class="split-actions">
+      <button class="btn-split-save" id="reassign-save-${entryId}" disabled onclick="executeReassign('${entryId}')">Reassign</button>
+      <button class="btn-split-cancel" onclick="toggleReassign('${entryId}')">Cancel</button>
+      <span class="split-status" id="reassign-status-${entryId}"></span>
+    </div>
+  </div>`;
+}
+
+function lookupReassignTask(entryId) {
+  const input = document.getElementById('reassign-tid-' + entryId);
+  const resolvedDiv = document.getElementById('reassign-resolved-' + entryId);
+  const saveBtn = document.getElementById('reassign-save-' + entryId);
+  const customId = (input.value || '').trim();
+
+  if (!customId) { resolvedDiv.innerHTML = '<div class="resolve-err">Enter a task ID</div>'; return; }
+
+  resolvedDiv.innerHTML = '<span style="font-size:11px;color:var(--muted)">Resolving…</span>';
+  saveBtn.disabled = true;
+
+  google.script.run
+    .withSuccessHandler(result => {
+      reassignState[entryId] = { resolvedTaskId: result.taskId, resolvedTaskName: result.taskName };
+      resolvedDiv.innerHTML = `<div class="resolved-task">✓ <span class="resolved-name">${esc(result.taskName)}</span></div>`;
+      saveBtn.disabled = false;
+    })
+    .withFailureHandler(err => {
+      reassignState[entryId] = { resolvedTaskId: null, resolvedTaskName: null };
+      resolvedDiv.innerHTML = `<div class="resolve-err">✗ ${esc(err.message)}</div>`;
+      saveBtn.disabled = true;
+    })
+    .lookupTaskByCustomId(customId);
+}
+
+function executeReassign(entryId) {
+  const rs = reassignState[entryId];
+  if (!rs || !rs.resolvedTaskId) return;
+
+  const saveBtn  = document.getElementById('reassign-save-' + entryId);
+  const statusEl = document.getElementById('reassign-status-' + entryId);
+
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Reassigning…';
+  statusEl.className = 'split-status';
+  statusEl.textContent = '';
+
+  google.script.run
+    .withSuccessHandler(() => {
+      statusEl.className = 'split-status ok';
+      statusEl.textContent = '✓ Reassigned';
+      const dayKey = state.selectedDayKey;
+      const dayIdx = DAY_KEYS.indexOf(dayKey);
+      google.script.run
+        .withSuccessHandler(data => {
+          state.weekData = data;
+          renderTimeScreen();
+          if (dayKey !== null && dayIdx >= 0) openDayPanel(dayKey, dayIdx);
+        })
+        .withFailureHandler(() => {})
+        .getDeveloperWeekData(state.selectedUser.id, state.weekStartMs);
+    })
+    .withFailureHandler(err => {
+      statusEl.className = 'split-status err';
+      statusEl.textContent = '✗ ' + err.message;
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Reassign';
+    })
+    .reassignTimeEntry(entryId, rs.resolvedTaskId);
 }
 
 // ── Tag single-select dropdown ───────────────────────────────

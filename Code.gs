@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.8.1
+// Version: 1.9.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -335,5 +335,13 @@ function splitTimeEntry(payload) {
 function deleteTimeEntry(entryId) {
   const cfg = getConfig();
   clickupDelete('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId);
+  return { ok: true };
+}
+
+// ── Reassign time entry to a different task ─────────────────
+
+function reassignTimeEntry(entryId, newTaskId) {
+  const cfg = getConfig();
+  clickupPut('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId, { tid: newTaskId });
   return { ok: true };
 }

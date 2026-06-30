@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.9.0] — 2026-06-30
+
+### Added
+- **Reassign time entry to a different task**: New "↪ Reassign" button on each entry row opens an inline panel (same resolve pattern as Split). Type a custom task ID (CTK-XXXXX), Resolve to confirm the task name, then Reassign — moves the entry to the new task via `PUT /time_entries/{id}` with `tid`. Shows the current task ID for reference and refreshes the panel from fresh data on success.
+
+### Backend (Code.gs)
+- New `reassignTimeEntry(entryId, newTaskId)` — updates a time entry's task association using the `tid` body field on the existing update endpoint.
+
+---
+
 ## [1.8.1] — 2026-06-30
 
 ### Fixed
