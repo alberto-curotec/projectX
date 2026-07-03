@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.9.1] — 2026-06-30
+
+### Fixed
+- **Tags now actually save.** Tag changes reported "✓ Saved" but never reached ClickUp. The old `syncTags` helper used task-tag sub-endpoints (`POST`/`DELETE /time_entries/{id}/tags`) which don't apply to time-entry tags; the calls threw and were silently swallowed by a try/catch. Tags are now written via the time-entry update endpoint with `tag_action: 'replace'` in the same `PUT` as description/billable — atomic, and real failures now surface in the UI instead of being hidden.
+- **Split entry tags** had the same root cause. Tags are now set inline in the create `POST` body (with `tag_action: 'replace'`) instead of a swallowed follow-up call.
+
+### Backend (Code.gs)
+- `saveEntryChanges` folds tags into the main `PUT` with `tag_action: 'replace'`; removed the `syncTags` helper entirely.
+- `splitTimeEntry` sets tags inline on entry creation.
+
+---
+
 ## [1.9.0] — 2026-06-30
 
 ### Added

@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.9.0
+// Version: 1.9.1
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -217,41 +217,16 @@ function saveEntryChanges(payload) {
   const body = {};
   if (description !== undefined) body.description = description;
   if (billable    !== undefined) body.billable    = billable;
+  if (tags        !== undefined) {
+    body.tags = tags.map(name => ({ name }));
+    body.tag_action = 'replace';
+  }
 
   if (Object.keys(body).length > 0) {
     clickupPut(`/team/${cfg.TEAM_ID}/time_entries/${entryId}`, body);
   }
 
-  if (tags !== undefined) syncTags(entryId, tags);
-
   return { ok: true };
-}
-
-// ── Tag sync helper ───────────────────────────────────────────
-
-function syncTags(entryId, newTags) {
-  const cfg         = getConfig();
-  const current     = clickupGet(`/team/${cfg.TEAM_ID}/time_entries/${entryId}`);
-  const currentTags = ((current.data && current.data.tags) || []).map(t => t.name);
-
-  const toAdd    = newTags.filter(t => !currentTags.includes(t));
-  const toRemove = currentTags.filter(t => !newTags.includes(t));
-
-  toAdd.forEach(name => {
-    try {
-      clickupPost(`/team/${cfg.TEAM_ID}/time_entries/${entryId}/tags`, { tags: [{ name }] });
-    } catch(e) {
-      Logger.log('Tag add failed for "' + name + '": ' + e.message);
-    }
-  });
-
-  toRemove.forEach(name => {
-    try {
-      clickupDelete(`/team/${cfg.TEAM_ID}/time_entries/${entryId}/tags?tags=${encodeURIComponent(name)}`);
-    } catch(e) {
-      Logger.log('Tag remove failed for "' + name + '": ' + e.message);
-    }
-  });
 }
 
 // ── Lookup task by custom ID (e.g. CTK-123) ─────────────────
@@ -305,28 +280,22 @@ function splitTimeEntry(payload) {
     duration: String(remainMs),
   });
 
-  // 3. Create new entry on the target task
-  const newEntry = clickupPost(`/team/${cfg.TEAM_ID}/time_entries`, {
+  // 3. Create new entry on the target task (tags set inline)
+  const createBody = {
     tid:         newTaskId,
     start:       String(newStart),
     duration:    String(splitMs),
     description: newDescription || '',
     billable:    !!newBillable,
     assignee:    userId ? Number(userId) : undefined,
-  });
-
-  // 4. Sync tags on the new entry if any
-  const newEntryId = newEntry.data?.id || newEntry.id;
-  if (newTags && newTags.length > 0 && newEntryId) {
-    try {
-      clickupPost(`/team/${cfg.TEAM_ID}/time_entries/${newEntryId}/tags`, {
-        tags: newTags.map(name => ({ name })),
-      });
-    } catch (e) {
-      Logger.log('Tag add on split entry failed: ' + e.message);
-    }
+  };
+  if (newTags && newTags.length > 0) {
+    createBody.tags = newTags.map(name => ({ name }));
+    createBody.tag_action = 'replace';
   }
+  const newEntry = clickupPost(`/team/${cfg.TEAM_ID}/time_entries`, createBody);
 
+  const newEntryId = newEntry.data?.id || newEntry.id;
   return { ok: true, newEntryId: newEntryId };
 }
 
