@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.11.2] — 2026-07-10
+
+### Fixed
+- **Import CSV button never appeared for admins viewing their own timesheet.** `resolveViewer_` returned `matchedMemberId: null` for admins, so `viewingOwnTimesheet()` could never match and the button stayed hidden. `resolveViewer_` now resolves every viewer's own ClickUp member id (admins included), independent of their admin read/write breadth. This is the id used for self-scoping and the import assignee.
+
+### Backend (Code.gs)
+- `resolveViewer_` populates `matchedMemberId` for admins too (from their Google email → ClickUp member match).
+- `importTimeEntries` self-assignee logic simplified accordingly (the previous inline fallback lookup is now redundant).
+
+---
+
 ## [1.11.1] — 2026-07-10
 
 ### Fixed

@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.11.1
+// Version: 1.11.2
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -123,16 +123,22 @@ function resolveViewer_() {
     return { email: '', isAdmin: false, matchedMemberId: null, state: 'no-email' };
   }
 
+  // Resolve this viewer's own ClickUp member id (may be null if their Google
+  // email isn't a workspace member). Used for self-scoping (own-timesheet
+  // checks, import assignee) — independent of admin read/write breadth.
+  const ownId = (function() {
+    const m = getRawMembers_().find(function(mm) {
+      return String(mm.user.email || '').trim().toLowerCase() === email;
+    });
+    return m ? String(m.user.id) : null;
+  })();
+
   if (cfg.ADMIN_EMAILS.indexOf(email) !== -1) {
-    return { email: email, isAdmin: true, matchedMemberId: null, state: 'admin' };
+    return { email: email, isAdmin: true, matchedMemberId: ownId, state: 'admin' };
   }
 
-  const match = getRawMembers_().find(function(m) {
-    return String(m.user.email || '').trim().toLowerCase() === email;
-  });
-
-  if (match) {
-    return { email: email, isAdmin: false, matchedMemberId: String(match.user.id), state: 'scoped' };
+  if (ownId) {
+    return { email: email, isAdmin: false, matchedMemberId: ownId, state: 'scoped' };
   }
 
   return { email: email, isAdmin: false, matchedMemberId: null, state: 'no-match' };
@@ -575,17 +581,10 @@ function importTimeEntries(payload) {
     throw new Error('Access denied.');
   }
 
-  // Self-only: resolve the importer's own member id. Admins import to
-  // themselves too, so they must also have a matched member.
-  let assigneeId = viewer.matchedMemberId;
-  if (!assigneeId) {
-    // Admin whose Google email isn't a ClickUp member can't self-import.
-    const email = viewer.email;
-    const match = getRawMembers_().find(function(m) {
-      return String(m.user.email || '').trim().toLowerCase() === email;
-    });
-    if (match) assigneeId = String(match.user.id);
-  }
+  // Self-only: entries are always assigned to the viewer's own member id.
+  // resolveViewer_ populates this for admins and non-admins alike (null only
+  // if the viewer's Google email isn't a workspace member).
+  const assigneeId = viewer.matchedMemberId;
   if (!assigneeId) {
     throw new Error('Your account is not a ClickUp member, so entries cannot be assigned to you.');
   }
