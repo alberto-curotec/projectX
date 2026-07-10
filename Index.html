@@ -1883,6 +1883,7 @@ function openImportModalError(msg, dayString) {
 
 function closeImportModal() {
   if (state.importLocked) return; // don't allow closing mid-import
+  document.querySelectorAll('body > .csv-ticket-dd').forEach(dd => dd.remove());
   document.getElementById('importModal').classList.add('hidden');
   document.getElementById('importBody').innerHTML = '';
   setImportLocked(false);
@@ -2090,6 +2091,7 @@ function taskCellHtml(it) {
 }
 
 function renderImportPreview() {
+  document.querySelectorAll('body > .csv-ticket-dd').forEach(dd => dd.remove());
   const { dayString, items } = state.csv;
   document.getElementById('importTitle').textContent = 'Import CSV — ' + dayString;
 
@@ -2217,6 +2219,8 @@ function closeTicketDD(dd) {
   dd.classList.remove('open');
   dd.innerHTML = '';
   dd.style.cssText = '';
+  // Return the portaled node to its original cell.
+  if (dd._combo && dd.parentNode !== dd._combo) dd._combo.appendChild(dd);
 }
 
 function showTicketDDLoading(dd) {
@@ -2226,12 +2230,17 @@ function showTicketDDLoading(dd) {
   dd.classList.add('open');
 }
 
-// Anchor the dropdown to the input using fixed positioning so it escapes the
-// preview table's overflow clipping (same technique as the tag menu).
+// Anchor the dropdown to the input using fixed positioning. Also PORTAL it to
+// document.body so no ancestor stacking/overflow context (the dialog's
+// position:relative + overflow:hidden, or a row's opacity) can trap or clip it.
 function positionTicketDD(dd) {
-  const combo = dd.closest('.csv-ticket-combo');
+  const combo = dd.closest('.csv-ticket-combo') || dd._combo;
   const inp = combo && combo.querySelector('.csv-ticket-input');
   if (!inp) return;
+  // Remember original parent so we can restore on close.
+  if (!dd._combo) dd._combo = dd.parentNode;
+  if (dd.parentNode !== document.body) document.body.appendChild(dd);
+
   const r = inp.getBoundingClientRect();
   const maxH = 240;
   const below = window.innerHeight - r.bottom;
@@ -2240,7 +2249,7 @@ function positionTicketDD(dd) {
   dd.style.left = r.left + 'px';
   dd.style.top = openUp ? 'auto' : (r.bottom + 3) + 'px';
   dd.style.bottom = openUp ? (window.innerHeight - r.top + 3) + 'px' : 'auto';
-  dd.style.zIndex = '450';
+  dd.style.zIndex = '600';
 }
 
 function renderTicketDD(dd, i, tasks) {
@@ -2268,7 +2277,7 @@ function selectTicketResult(i, id) {
   it.ticket = tk;
   const inp = document.querySelector('#importBody .csv-ticket-input[data-i="' + i + '"]');
   if (inp) inp.value = tk;
-  const dd = document.querySelector('#importBody .csv-ticket-dd[data-i="' + i + '"]');
+  const dd = document.querySelector('.csv-ticket-dd[data-i="' + i + '"]');
   closeTicketDD(dd);
 
   it.badTicket = !/^[A-Z]+-\d+$/.test(tk);
@@ -2672,10 +2681,14 @@ document.addEventListener('click', function(e) {
   const tkOpt = e.target.closest('.csv-ticket-opt');
   if (tkOpt && tkOpt.dataset.id) { selectTicketResult(+tkOpt.dataset.i, tkOpt.dataset.id); return; }
 
-  // Close any open ticket search dropdown when clicking outside its combo
+  // Close any open ticket search dropdown when clicking outside its combo.
+  // (The dropdown may be portaled to <body>, so use _combo, and treat clicks
+  // inside the dropdown itself as inside.)
   document.querySelectorAll('.csv-ticket-dd.open').forEach(dd => {
-    const combo = dd.closest('.csv-ticket-combo');
-    if (combo && !combo.contains(e.target)) closeTicketDD(dd);
+    const combo = dd._combo || dd.closest('.csv-ticket-combo');
+    const insideCombo = combo && combo.contains(e.target);
+    const insideDD = dd.contains(e.target);
+    if (!insideCombo && !insideDD) closeTicketDD(dd);
   });
 
   // Close any open tag menu when clicking elsewhere

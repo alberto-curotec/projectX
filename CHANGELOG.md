@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.13.1] — 2026-07-10
+
+### Fixed
+- **Ticket search dropdown rendered behind the row beneath it.** Fixed positioning wasn't enough — the dropdown was still trapped inside the dialog's stacking/overflow context. It's now portaled to `document.body` while open (and returned to its cell on close), so it always paints above everything. Orphaned dropdowns are swept on modal close and preview re-render.
+
+---
+
 ## [1.13.0] — 2026-07-10
 
 ### Added
