@@ -61,6 +61,20 @@ In that spreadsheet, create a tab named **`Config`** with key/value rows:
 | `CLICKUP_API_TOKEN` | your ClickUp API token (ClickUp → Profile → Apps → API Token) |
 | `CLICKUP_TEAM_ID` | your ClickUp Workspace/Team ID |
 | `ADMIN_EMAILS` | comma-separated Google emails of admins, e.g. `you@curotec.com, boss@curotec.com` |
+| `TIMEZONE_OFFSET` | your workspace's UTC offset, e.g. `-03:00`. Defines "the day" for the heatmap, CSV import matching, and the import window. Defaults to `-03:00` if omitted. |
+
+Then create a second tab named **`Tags`** — the whitelist of tag names allowed on CSV import:
+
+| Tag name | Display Name |
+|---|---|
+| `code review` | Code Review |
+| `dev` | Dev |
+| `programming` | Programming |
+| … | … |
+
+- Column **A (`Tag name`)** is the whitelist, matched case-insensitively. Only these tags may be used when importing time via CSV; a row with any other tag is blocked until fixed.
+- Column **B (`Display Name`)** is ignored by the app — it's just for your own reference.
+- The header row (`Tag name` / `Display Name`) is skipped automatically.
 
 **Access model:**
 - Emails in `ADMIN_EMAILS` see **all** developers and can edit any entry.
@@ -146,12 +160,42 @@ The new entry's start time is calculated so it occupies the tail end of the orig
 
 ---
 
+## Importing time from CSV
+
+Open a **day** in your own week (click a day cell), then click **⬆ Import CSV** in the panel header. You import into **your own** timesheet only.
+
+**When the button appears:**
+- You're viewing your **own** week (admins: only when the developer you're viewing is yourself).
+- The day is within the allowed window — **5 business days back through 5 business days ahead** (weekends skipped when counting). Admins have no window restriction.
+
+**CSV format** (header row auto-detected; extra columns are ignored):
+
+| Column | Required | Notes |
+|---|---|---|
+| `title` | ✅ | Becomes the entry description |
+| `start` | ✅ | ISO datetime **with offset**, e.g. `2026-07-08T09:00:00-03:00` |
+| `end` | ✅ | ISO datetime with offset; must be after `start` |
+| `ticket` | ✅ | Custom task ID, e.g. `CTK-1234` |
+| `billable` | — | Blank = billable; `false`/`no`/`0` = not billable |
+| `tag` | — | Must be a name from the `Tags` sheet, or the row is blocked |
+
+**How it works:**
+- Only rows whose date matches the open day are shown; other days are ignored, so one weekly export can be imported one day at a time.
+- A **preview** lists the matched rows. Title, ticket, tag, and billable are editable; times are not (fix those in the CSV).
+- Rows that **overlap** an existing ClickUp entry (same task = "existing", different task = "conflict") or **overlap another row** in the file ("csv overlap") are unchecked by default — re-check to import anyway.
+- Rows with an **invalid ticket** or a **tag not in the whitelist** are blocked until corrected.
+- Import runs per row: valid rows import even if others fail, and each row shows an **imported** / **failed** result.
+
+Always include the timezone offset in your timestamps so entries land on the right day and time.
+
+---
+
 ## File structure
 
 ```
 clickup-time-by-developer/
-├── Code.gs        # Apps Script backend (ClickUp API, favorites, sync)
-├── Index.html     # Web app frontend (table, panel, interactions)
+├── Code.gs        # Apps Script backend (ClickUp API, favorites, access control, CSV import)
+├── Index.html     # Web app frontend (table, panel, interactions, import modal)
 ├── README.md
 └── CHANGELOG.md
 ```

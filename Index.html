@@ -761,6 +761,84 @@
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+  /* ── CSV Import ────────────────────────────────────────────── */
+  .btn-import {
+    background: var(--accent-dim); border: 1px solid var(--accent);
+    color: var(--accent); font-family: 'DM Mono', monospace;
+    font-size: 11px; letter-spacing: .04em; padding: 5px 10px;
+    border-radius: 6px; cursor: pointer; transition: all .15s; white-space: nowrap;
+  }
+  .btn-import:hover { background: var(--accent); color: #fff; }
+
+  .import-modal {
+    position: fixed; inset: 0; z-index: 300;
+    background: rgba(0,0,0,.62);
+    display: flex; align-items: center; justify-content: center; padding: 32px;
+  }
+  .import-dialog {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; width: 100%; max-width: 920px; max-height: 88vh;
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0,0,0,.5);
+  }
+  .import-head {
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+  }
+  .import-title { font-size: 15px; font-weight: 600; }
+  .import-head .panel-close { margin-left: auto; }
+  .import-body { padding: 16px 20px; overflow-y: auto; flex: 1; }
+  .import-foot {
+    padding: 14px 20px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+  }
+
+  .import-hint { color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+  .import-hint code { color: var(--text); background: var(--surface2);
+    padding: 1px 5px; border-radius: 4px; font-family: 'DM Mono', monospace; font-size: 11.5px; }
+  .import-error { color: var(--red); font-size: 13px; white-space: pre-wrap; line-height: 1.6; }
+
+  .csv-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .csv-table th {
+    text-align: left; color: var(--muted); font-weight: 500; font-size: 11px;
+    text-transform: uppercase; letter-spacing: .04em;
+    padding: 6px 8px; border-bottom: 1px solid var(--border); position: sticky; top: 0;
+    background: var(--surface);
+  }
+  .csv-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .csv-row.blocked { opacity: .55; }
+  .csv-row.excluded { opacity: .8; }
+  .csv-time { font-family: 'DM Mono', monospace; color: var(--muted); white-space: nowrap; }
+  .csv-title-input, .csv-ticket-input {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 5px; padding: 4px 6px; font-size: 12.5px; width: 100%;
+    font-family: inherit;
+  }
+  .csv-ticket-input { font-family: 'DM Mono', monospace; width: 110px; }
+  .csv-ticket-input.invalid { border-color: var(--red); }
+  .csv-badge {
+    display: inline-block; font-size: 10px; font-family: 'DM Mono', monospace;
+    padding: 1px 6px; border-radius: 4px; white-space: nowrap; margin-left: 4px;
+  }
+  .csv-badge.existing { color: var(--yellow); background: var(--yellow-bg); border: 1px solid var(--yellow); }
+  .csv-badge.conflict { color: var(--red); background: var(--red-bg); border: 1px solid var(--red); }
+  .csv-badge.csvoverlap { color: var(--red); background: var(--red-bg); border: 1px solid var(--red); }
+  .csv-badge.badtag  { color: var(--red); background: var(--red-bg); border: 1px solid var(--red); }
+  .csv-badge.ok      { color: var(--green); background: var(--green-bg); border: 1px solid var(--green); }
+  .csv-badge.failed  { color: var(--red); background: var(--red-bg); border: 1px solid var(--red); }
+  .csv-tag-cell .tag-dd { min-width: 130px; }
+  .import-summary { font-size: 13px; color: var(--muted); margin-right: auto; }
+  .btn-do-import {
+    background: var(--accent); border: 1px solid var(--accent); color: #fff;
+    font-size: 13px; font-weight: 600; padding: 8px 18px; border-radius: 7px; cursor: pointer;
+  }
+  .btn-do-import:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-import-cancel {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+    font-size: 13px; padding: 8px 16px; border-radius: 7px; cursor: pointer;
+  }
+  .btn-import-cancel:hover { color: var(--text); }
 </style>
 </head>
 <body>
@@ -819,6 +897,7 @@
         <div class="panel-inner">
           <div class="panel-header">
             <span id="panelDayLabel" style="font-family:'DM Mono',monospace;font-size:12px;color:var(--muted)"></span>
+            <button class="btn-import hidden" id="btnImportCsv" onclick="openImportPicker()" title="Import time from CSV">⬆ Import CSV</button>
             <button class="panel-close" onclick="closePanel()">×</button>
           </div>
           <div class="panel-body" id="panelBody"></div>
@@ -838,6 +917,19 @@
 <!-- Toast -->
 <div id="toast"></div>
 
+<!-- CSV import -->
+<input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none" />
+<div id="importModal" class="import-modal hidden">
+  <div class="import-dialog">
+    <div class="import-head">
+      <span class="import-title" id="importTitle">Import CSV</span>
+      <button class="panel-close" onclick="closeImportModal()">×</button>
+    </div>
+    <div class="import-body" id="importBody"></div>
+    <div class="import-foot" id="importFoot"></div>
+  </div>
+</div>
+
 <script>
 // ── Constants ──────────────────────────────────────────────────
 const DAY_KEYS  = ['mon','tue','wed','thu','fri','sat','sun'];
@@ -855,6 +947,9 @@ const state = {
   teamId:        null,             // ClickUp team ID (for task URLs)
   workspaceTags: null,             // cached tag list (null = not fetched yet)
   tagsLoading:   false,
+  viewer:        null,             // { isAdmin, matchedMemberId, tzOffset }
+  tzOffsetMin:   -180,             // configured offset in minutes (default -03:00)
+  csv:           null,             // active import session (see openImportModal)
 };
 
 // ── Boot ───────────────────────────────────────────────────────
@@ -867,6 +962,15 @@ document.getElementById('btnToday').addEventListener('click', () => {
 
 loadMembers();
 google.script.run.withSuccessHandler(id => { state.teamId = id; }).getTeamId();
+google.script.run.withSuccessHandler(ctx => {
+  if (ctx && !ctx.accessDenied) {
+    state.viewer = ctx;
+    state.tzOffsetMin = parseOffsetMinutes(ctx.tzOffset);
+    // If a day panel is already open, re-evaluate the import button now that
+    // we know the viewer's identity (boot is async).
+    if (state.selectedDayKey != null) updateImportButton();
+  }
+}).getViewerContext();
 
 // ── Screen routing ─────────────────────────────────────────────
 function showListScreen() {
@@ -1114,6 +1218,7 @@ function renderTimeScreen() {
 // ── Panel: Day detail ──────────────────────────────────────────
 function openDayPanel(dayKey, dayIdx) {
   state.selectedDayKey = dayKey;
+  state.selectedDayIdx = dayIdx;
   renderTimeScreen(); // re-render to highlight selected cell
 
   const entries = state.weekData.entries
@@ -1124,6 +1229,7 @@ function openDayPanel(dayKey, dayIdx) {
 
   document.getElementById('panelDayLabel').textContent = label;
   document.getElementById('panel').classList.add('open');
+  updateImportButton();
 
   const body = document.getElementById('panelBody');
 
@@ -1528,7 +1634,466 @@ function executeReassign(entryId) {
     .reassignTimeEntry(entryId, rs.resolvedTaskId);
 }
 
-// ── Tag single-select dropdown ───────────────────────────────
+// ── CSV Import ───────────────────────────────────────────────
+//
+// Day-scoped, self-only. Button shows in the day panel only when the
+// viewer is looking at their OWN timesheet, and (non-admins) the day is
+// within the 5-business-day window. All rules are re-enforced server-side.
+
+// Is the currently selected developer the viewer themselves?
+function viewingOwnTimesheet() {
+  const v = state.viewer;
+  if (!v || !state.selectedUser) return false;
+  if (v.isAdmin) {
+    // Admin: only when the selected developer's id equals the admin's own
+    // matched member id. Admins without a matched member never self-import.
+    return v.matchedMemberId != null &&
+           String(state.selectedUser.id) === String(v.matchedMemberId);
+  }
+  // Non-admins only ever see their own data, but check anyway.
+  return v.matchedMemberId != null &&
+         String(state.selectedUser.id) === String(v.matchedMemberId);
+}
+
+// [earliest, latest] YYYY-MM-DD window (5 business days each side, inclusive).
+function importWindow() {
+  function walk(fromStr, count, dir) {
+    let d = new Date(fromStr + 'T00:00:00Z');
+    let remaining = count;
+    while (remaining > 0) {
+      d = new Date(d.getTime() + dir * 86400000);
+      const dow = d.getUTCDay();
+      if (dow !== 0 && dow !== 6) remaining--;
+    }
+    return d.toISOString().slice(0, 10);
+  }
+  const today = dayStringForMs(Date.now());
+  return { earliest: walk(today, 5, -1), latest: walk(today, 5, +1), today };
+}
+
+function dayInWindow(dayString) {
+  if (state.viewer && state.viewer.isAdmin) return true;
+  const w = importWindow();
+  return dayString >= w.earliest && dayString <= w.latest;
+}
+
+function updateImportButton() {
+  const btn = document.getElementById('btnImportCsv');
+  if (!btn) return;
+  const dayString = panelDayString(state.weekStartMs, state.selectedDayIdx);
+  const show = viewingOwnTimesheet() && dayInWindow(dayString);
+  btn.classList.toggle('hidden', !show);
+}
+
+// ── CSV parsing (ported from the GCal→ClickUp extension) ─────
+const CSV_HEADER_KEYWORDS = ['title', 'start', 'end', 'ticket', 'billable', 'tag'];
+
+function parseCSVLine(line) {
+  const fields = [];
+  let current = '', inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && i + 1 < line.length && line[i + 1] === '"') { current += '"'; i++; }
+      else if (ch === '"') { inQuotes = false; }
+      else { current += ch; }
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ',') { fields.push(current.trim()); current = ''; }
+      else current += ch;
+    }
+  }
+  fields.push(current.trim());
+  return fields;
+}
+
+function detectCSVHeader(fields) {
+  const lower = fields.map(f => f.toLowerCase().trim());
+  return ['title', 'start', 'end'].every(kw => lower.includes(kw));
+}
+
+function buildColumnMap(fields) {
+  const map = {};
+  fields.forEach((f, i) => {
+    const key = f.toLowerCase().trim();
+    if (CSV_HEADER_KEYWORDS.includes(key)) map[key] = i;
+  });
+  return map;
+}
+
+function isValidISO(s) { return !!s && !isNaN(new Date(s).getTime()); }
+
+// Parse the whole file into rows with absolute ms. Returns { error } or { rows }.
+function parseCSVText(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return { error: 'CSV file is empty.' };
+
+  const firstFields = parseCSVLine(lines[0]);
+  const hasHeader = detectCSVHeader(firstFields);
+
+  let colMap, dataStart;
+  if (hasHeader) { colMap = buildColumnMap(firstFields); dataStart = 1; }
+  else { colMap = { title:0, start:1, end:2, ticket:3, billable:4, tag:5 }; dataStart = 0; }
+
+  if (colMap.title === undefined || colMap.start === undefined || colMap.end === undefined) {
+    return { error: 'CSV must have title, start, and end columns.' };
+  }
+
+  const rows = [], errors = [];
+  for (let i = dataStart; i < lines.length; i++) {
+    const rowNum = i + 1;
+    const f = parseCSVLine(lines[i]);
+    const title   = (f[colMap.title] || '').trim();
+    const startRaw = (f[colMap.start] || '').trim();
+    const endRaw   = (f[colMap.end] || '').trim();
+    const ticket  = colMap.ticket   !== undefined ? (f[colMap.ticket]   || '').trim().toUpperCase() : '';
+    const billRaw = colMap.billable !== undefined ? (f[colMap.billable] || '').trim().toLowerCase() : '';
+    const tag     = colMap.tag      !== undefined ? (f[colMap.tag]      || '').trim() : '';
+    const billable = !(billRaw === 'false' || billRaw === 'no' || billRaw === '0');
+
+    if (!title)                       { errors.push('Row ' + rowNum + ': missing title.'); continue; }
+    if (!isValidISO(startRaw))        { errors.push('Row ' + rowNum + ': invalid start' + (startRaw ? ' ("' + startRaw + '")' : '') + '.'); continue; }
+    if (!isValidISO(endRaw))          { errors.push('Row ' + rowNum + ': invalid end' + (endRaw ? ' ("' + endRaw + '")' : '') + '.'); continue; }
+    const startMs = new Date(startRaw).getTime();
+    const endMs   = new Date(endRaw).getTime();
+    if (endMs <= startMs)             { errors.push('Row ' + rowNum + ': end must be after start.'); continue; }
+
+    rows.push({ csvRow: rowNum, title, ticket, tag, billable, startMs, endMs });
+  }
+
+  if (errors.length) return { error: 'CSV validation failed:\n' + errors.join('\n') };
+  if (!rows.length)  return { error: 'CSV contains no data rows.' };
+  return { rows };
+}
+
+// ── Import flow ──────────────────────────────────────────────
+function openImportPicker() {
+  if (!viewingOwnTimesheet()) { showToast('You can only import your own time.', true); return; }
+  const dayString = panelDayString(state.weekStartMs, state.selectedDayIdx);
+  if (!dayInWindow(dayString)) {
+    const w = importWindow();
+    showToast('That day is outside the import window (' + w.earliest + ' to ' + w.latest + ').', true);
+    return;
+  }
+  const inp = document.getElementById('csvFileInput');
+  inp.value = '';
+  inp.click();
+}
+
+document.getElementById('csvFileInput').addEventListener('change', async function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const dayString = panelDayString(state.weekStartMs, state.selectedDayIdx);
+  try {
+    const text = await file.text();
+    const parsed = parseCSVText(text);
+    if (parsed.error) { openImportModalError(parsed.error, dayString); return; }
+
+    // Keep only rows on the selected day (configured zone).
+    const dayRows = parsed.rows.filter(r => dayStringForMs(r.startMs) === dayString);
+
+    // Ensure both tag lists are loaded before rendering the preview.
+    ensureTags();
+    ensureImportTags(() => openImportModalPreview(dayRows, dayString));
+  } catch (err) {
+    openImportModalError('CSV error: ' + err.message, dayString);
+  }
+});
+
+// Import whitelist (canonical valid tag names) — cached for the session.
+function ensureImportTags(done) {
+  if (state.importTags) { done(); return; }
+  google.script.run
+    .withSuccessHandler(list => { state.importTags = list || []; done(); })
+    .withFailureHandler(() => { state.importTags = []; done(); })
+    .getImportTagWhitelist();
+}
+
+function openImportModalError(msg, dayString) {
+  document.getElementById('importTitle').textContent = 'Import CSV — ' + dayString;
+  document.getElementById('importBody').innerHTML = '<div class="import-error">' + esc(msg) + '</div>';
+  document.getElementById('importFoot').innerHTML =
+    '<button class="btn-import-cancel" onclick="closeImportModal()">Close</button>';
+  document.getElementById('importModal').classList.remove('hidden');
+}
+
+function closeImportModal() {
+  document.getElementById('importModal').classList.add('hidden');
+  document.getElementById('importBody').innerHTML = '';
+  state.csv = null;
+}
+
+function tagIsValid(tag) {
+  if (!tag) return true; // empty tag is allowed (no tag)
+  const set = (state.importTags || []).map(t => t.toLowerCase());
+  return set.indexOf(tag.toLowerCase()) !== -1;
+}
+
+// Interval overlap.
+function overlaps(aStart, aEnd, bStart, bEnd) { return aStart < bEnd && aEnd > bStart; }
+
+// Build preview state, compute statuses, render.
+function openImportModalPreview(dayRows, dayString) {
+  if (!dayRows.length) {
+    openImportModalError('No entries in this file for ' + dayString + '.', dayString);
+    return;
+  }
+
+  // Existing entries already on this day (viewer's own week data, matched by day).
+  const existing = (state.weekData && state.weekData.entries || [])
+    .filter(e => dayStringForMs(e.start) === dayString);
+
+  const items = dayRows.map(r => ({
+    csvRow: r.csvRow,
+    title:  r.title,
+    ticket: r.ticket,
+    tag:    r.tag,
+    billable: r.billable,
+    startMs: r.startMs,
+    endMs:  r.endMs,
+    include: true,
+    result: null,   // filled after import
+  }));
+
+  computeStatuses(items, existing);
+  state.csv = { dayString, items, existing };
+  renderImportPreview();
+}
+
+// Assigns .status ('clean'|'existing'|'conflict'|'csvoverlap'), .badtag, .badTicket
+// and default .include per the extension's rules.
+function computeStatuses(items, existing) {
+  items.forEach((it, idx) => {
+    it.badtag = !tagIsValid(it.tag);
+    it.badTicket = !/^[A-Z]+-\d+$/.test(it.ticket || '');
+
+    let status = 'clean';
+    // vs existing ClickUp entries
+    for (const e of existing) {
+      const sameTask = it.ticket && e.customId &&
+        it.ticket.toUpperCase() === String(e.customId).toUpperCase();
+      const ov = overlaps(it.startMs, it.endMs, e.start, e.end);
+      if (sameTask && ov) { status = 'existing'; break; }
+      if (!sameTask && ov && status !== 'existing') status = 'conflict';
+    }
+    // vs other CSV rows (intra-file overlap)
+    if (status === 'clean') {
+      for (let j = 0; j < items.length; j++) {
+        if (j === idx) continue;
+        if (overlaps(it.startMs, it.endMs, items[j].startMs, items[j].endMs)) { status = 'csvoverlap'; break; }
+      }
+    }
+    it.status = status;
+    // Default include: clean & valid → in; overlaps / bad tag / bad ticket → out.
+    it.include = (status === 'clean') && !it.badtag && !it.badTicket;
+  });
+}
+
+function fmtHM(ms) {
+  const d = shiftedDate(ms);
+  let h = d.getUTCHours(), m = d.getUTCMinutes();
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12; if (h === 0) h = 12;
+  return h + ':' + String(m).padStart(2, '0') + ' ' + ap;
+}
+function fmtDur(ms) {
+  const mins = Math.round(ms / 60000);
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return (h ? h + 'h' : '') + (m ? ' ' + m + 'm' : (h ? '' : '0m'));
+}
+
+function badgeFor(it) {
+  if (it.result) {
+    return it.result.ok
+      ? '<span class="csv-badge ok">imported</span>'
+      : '<span class="csv-badge failed" title="' + esc(it.result.error || '') + '">failed</span>';
+  }
+  if (it.badTicket) return '<span class="csv-badge badtag">bad ticket</span>';
+  if (it.badtag)    return '<span class="csv-badge badtag">bad tag</span>';
+  if (it.status === 'existing')   return '<span class="csv-badge existing">existing</span>';
+  if (it.status === 'conflict')   return '<span class="csv-badge conflict">conflict</span>';
+  if (it.status === 'csvoverlap') return '<span class="csv-badge csvoverlap">csv overlap</span>';
+  return '';
+}
+
+function renderImportPreview() {
+  const { dayString, items } = state.csv;
+  document.getElementById('importTitle').textContent = 'Import CSV — ' + dayString;
+
+  let rowsHtml = '';
+  items.forEach((it, i) => {
+    const blocked = it.badtag || it.badTicket;
+    const cls = 'csv-row' + (blocked ? ' blocked' : (it.include ? '' : ' excluded'));
+    const disabledChk = blocked ? 'disabled' : '';
+    rowsHtml += `<tr class="${cls}" data-i="${i}">
+      <td><input type="checkbox" class="csv-inc" data-i="${i}" ${it.include ? 'checked' : ''} ${disabledChk} /></td>
+      <td class="csv-time">${esc(fmtHM(it.startMs))}–${esc(fmtHM(it.endMs))}<br><span style="opacity:.6">${esc(fmtDur(it.endMs - it.startMs))}</span></td>
+      <td><input class="csv-title-input" data-i="${i}" value="${esc(it.title)}" /></td>
+      <td><input class="csv-ticket-input${it.badTicket ? ' invalid' : ''}" data-i="${i}" value="${esc(it.ticket)}" placeholder="CTK-1234" /></td>
+      <td class="csv-tag-cell">${renderTagDD('csv' + i, it.tag ? [it.tag] : [], 'csv')}</td>
+      <td><input type="checkbox" class="csv-bill" data-i="${i}" ${it.billable ? 'checked' : ''} /></td>
+      <td>${badgeFor(it)}</td>
+    </tr>`;
+  });
+
+  const w = importWindow();
+  document.getElementById('importBody').innerHTML =
+    `<div class="import-hint" style="margin-bottom:12px">
+      Rows for <code>${esc(dayString)}</code> only. Overlapping rows and rows with an
+      invalid ticket or a tag not in the allowed list are unchecked. Bad ticket / bad tag
+      rows must be fixed before they can be imported. Entries import to <strong>your own</strong> timesheet.
+    </div>
+    <table class="csv-table">
+      <thead><tr>
+        <th></th><th>Time</th><th>Title (→ description)</th><th>Ticket</th><th>Tag</th><th>Bill</th><th>Status</th>
+      </tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>`;
+
+  refreshAllTagMenus();
+  wireImportPreview();
+  renderImportFoot();
+}
+
+function wireImportPreview() {
+  const body = document.getElementById('importBody');
+  body.querySelectorAll('.csv-inc').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const it = state.csv.items[+cb.dataset.i];
+      it.include = cb.checked;
+      updateImportRowClass(+cb.dataset.i);
+      renderImportFoot();
+    });
+  });
+  body.querySelectorAll('.csv-title-input').forEach(inp => {
+    inp.addEventListener('input', () => { state.csv.items[+inp.dataset.i].title = inp.value; renderImportFoot(); });
+  });
+  body.querySelectorAll('.csv-ticket-input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const it = state.csv.items[+inp.dataset.i];
+      it.ticket = inp.value.trim().toUpperCase();
+      it.badTicket = !/^[A-Z]+-\d+$/.test(it.ticket);
+      inp.classList.toggle('invalid', it.badTicket);
+      if (it.badTicket) { it.include = false; }
+      recomputeAndRefreshBadges();
+    });
+  });
+  body.querySelectorAll('.csv-bill').forEach(cb => {
+    cb.addEventListener('change', () => { state.csv.items[+cb.dataset.i].billable = cb.checked; });
+  });
+}
+
+// The tag dropdown writes selection into data-current on the .tag-dd; pull it
+// back into our item model, then re-validate. Called from the global tag-select
+// handler via a hook (see tagDDSelect).
+function syncImportTagsFromDOM() {
+  if (!state.csv) return;
+  document.querySelectorAll('#importBody .tag-dd').forEach(dd => {
+    const eid = dd.dataset.eid || '';
+    if (eid.indexOf('csv') !== 0) return;
+    const i = +eid.slice(3);
+    const cur = JSON.parse(dd.dataset.current || '[]');
+    if (state.csv.items[i]) state.csv.items[i].tag = cur[0] || '';
+  });
+  recomputeAndRefreshBadges();
+}
+
+function recomputeAndRefreshBadges() {
+  const { items, existing } = state.csv;
+  // Preserve manual include choices for clean rows, but re-block bad ones.
+  items.forEach((it, idx) => {
+    it.badtag = !tagIsValid(it.tag);
+    it.badTicket = !/^[A-Z]+-\d+$/.test(it.ticket || '');
+    if (it.badtag || it.badTicket) it.include = false;
+  });
+  // Re-render badges + row classes without rebuilding inputs.
+  items.forEach((it, i) => updateImportRowBadge(i));
+  items.forEach((it, i) => updateImportRowClass(i));
+  renderImportFoot();
+}
+
+function updateImportRowBadge(i) {
+  const tr = document.querySelector('#importBody tr[data-i="' + i + '"]');
+  if (!tr) return;
+  const cell = tr.children[6];
+  if (cell) cell.innerHTML = badgeFor(state.csv.items[i]);
+  const chk = tr.querySelector('.csv-inc');
+  const it = state.csv.items[i];
+  if (chk) { chk.disabled = it.badtag || it.badTicket; chk.checked = it.include; }
+}
+
+function updateImportRowClass(i) {
+  const tr = document.querySelector('#importBody tr[data-i="' + i + '"]');
+  if (!tr) return;
+  const it = state.csv.items[i];
+  const blocked = it.badtag || it.badTicket;
+  tr.className = 'csv-row' + (blocked ? ' blocked' : (it.include ? '' : ' excluded'));
+}
+
+function renderImportFoot() {
+  const items = state.csv ? state.csv.items : [];
+  const selected = items.filter(it => it.include && !it.badtag && !it.badTicket);
+  const n = selected.length;
+  const foot = document.getElementById('importFoot');
+  const done = items.some(it => it.result);
+  foot.innerHTML =
+    '<span class="import-summary">' + n + ' of ' + items.length + ' row(s) selected</span>' +
+    '<button class="btn-import-cancel" onclick="closeImportModal()">' + (done ? 'Close' : 'Cancel') + '</button>' +
+    '<button class="btn-do-import" id="btnDoImport" ' + (n ? '' : 'disabled') + '>Import ' + n + '</button>';
+  const btn = document.getElementById('btnDoImport');
+  if (btn) btn.addEventListener('click', runImport);
+}
+
+function runImport() {
+  const { dayString, items } = state.csv;
+  const toImport = items.filter(it => it.include && !it.badtag && !it.badTicket);
+  if (!toImport.length) return;
+
+  const btn = document.getElementById('btnDoImport');
+  if (btn) { btn.disabled = true; btn.textContent = 'Importing…'; }
+
+  const payload = {
+    dayString,
+    rows: toImport.map(it => ({
+      csvRow: it.csvRow, title: it.title, ticket: it.ticket,
+      tag: it.tag, billable: it.billable, startMs: it.startMs, endMs: it.endMs,
+    })),
+  };
+
+  google.script.run
+    .withSuccessHandler(resp => {
+      const byRow = {};
+      (resp.results || []).forEach(r => { byRow[r.csvRow] = r; });
+      items.forEach(it => { if (byRow[it.csvRow]) it.result = byRow[it.csvRow]; });
+      const ok = (resp.results || []).filter(r => r.ok).length;
+      const fail = (resp.results || []).length - ok;
+      showToast('Imported ' + ok + (fail ? ', ' + fail + ' failed' : '') + '.', fail > 0);
+      // Re-render preview with result badges; refresh the week/panel underneath.
+      items.forEach((it, i) => { updateImportRowBadge(i); updateImportRowClass(i); });
+      renderImportFoot();
+      refreshUnderlyingDay();
+    })
+    .withFailureHandler(err => {
+      if (btn) { btn.disabled = false; btn.textContent = 'Import ' + toImport.length; }
+      showToast('Import failed: ' + err.message, true);
+    })
+    .importTimeEntries(payload);
+}
+
+// After import, reload the week so the heatmap + open panel reflect new entries.
+function refreshUnderlyingDay() {
+  google.script.run
+    .withSuccessHandler(data => {
+      state.weekData = data;
+      renderTimeScreen();
+      if (state.selectedDayKey != null && state.selectedDayIdx != null) {
+        openDayPanel(state.selectedDayKey, state.selectedDayIdx);
+      }
+    })
+    .withFailureHandler(() => {})
+    .getDeveloperWeekData(state.selectedUser.id, state.weekStartMs);
+}
+
 
 function ensureTags() {
   if (state.workspaceTags !== null || state.tagsLoading) { return; }
@@ -1547,8 +2112,16 @@ function ensureTags() {
     .getWorkspaceTags();
 }
 
-function tagOptionList(selectedTags) {
-  const ws = state.workspaceTags || [];
+// Resolve which tag list backs a dropdown. 'csv' → import whitelist (Tags
+// sheet); everything else → live workspace time-entry tags. Returns null if
+// the relevant list hasn't loaded yet (preserves the "Loading tags…" state).
+function tagSourceList(source) {
+  if (source === 'csv') return state.importTags || null;
+  return state.workspaceTags;
+}
+
+function tagOptionList(selectedTags, source) {
+  const ws = tagSourceList(source) || [];
   const wsSet = {};
   ws.forEach(t => { wsSet[t] = true; });
   const foreign = selectedTags.filter(t => !wsSet[t]);
@@ -1557,29 +2130,32 @@ function tagOptionList(selectedTags) {
 
 function renderTagDD(entryId, selectedTags, prefix) {
   const sel = JSON.stringify(selectedTags);
-  return `<div class="tag-dd" data-eid="${entryId}" data-prefix="${prefix}"
+  const source = prefix === 'csv' ? 'csv' : 'ws';
+  return `<div class="tag-dd" data-eid="${entryId}" data-prefix="${prefix}" data-source="${source}"
     data-orig='${esc(sel)}' data-current='${esc(sel)}'>
     <div class="tag-dd-toggle">
-      <span class="tag-dd-chips">${tagChipsHtml(selectedTags)}</span>
+      <span class="tag-dd-chips">${tagChipsHtml(selectedTags, source)}</span>
       <span class="tag-dd-arrow">▾</span>
     </div>
-    <div class="tag-dd-menu">${tagMenuHtml(selectedTags)}</div>
+    <div class="tag-dd-menu">${tagMenuHtml(selectedTags, source)}</div>
   </div>`;
 }
 
-function tagChipsHtml(selectedTags) {
+function tagChipsHtml(selectedTags, source) {
   if (!selectedTags.length) return '<span class="tag-dd-placeholder">Select tag…</span>';
+  const list = tagSourceList(source);
   const wsSet = {};
-  (state.workspaceTags || []).forEach(t => { wsSet[t] = true; });
+  (list || []).forEach(t => { wsSet[t] = true; });
   return selectedTags.map(t => {
-    const foreign = state.workspaceTags !== null && !wsSet[t];
+    const foreign = list !== null && !wsSet[t];
     return `<span class="tag-chip${foreign ? ' foreign' : ''}">${esc(t)}</span>`;
   }).join('');
 }
 
-function tagMenuHtml(selectedTags) {
-  if (state.workspaceTags === null) return '<div class="tag-dd-loading">Loading tags…</div>';
-  const r = tagOptionList(selectedTags);
+function tagMenuHtml(selectedTags, source) {
+  const list = tagSourceList(source);
+  if (list === null || list === undefined) return '<div class="tag-dd-loading">Loading tags…</div>';
+  const r = tagOptionList(selectedTags, source);
   if (!r.ws.length && !r.foreign.length) return '<div class="tag-dd-empty">No tags found</div>';
   let html = '';
   r.ws.forEach(t => {
@@ -1597,8 +2173,9 @@ function tagMenuHtml(selectedTags) {
 function refreshAllTagMenus() {
   document.querySelectorAll('.tag-dd').forEach(dd => {
     const current = JSON.parse(dd.dataset.current || '[]');
-    dd.querySelector('.tag-dd-chips').innerHTML = tagChipsHtml(current);
-    dd.querySelector('.tag-dd-menu').innerHTML = tagMenuHtml(current);
+    const source = dd.dataset.source || 'ws';
+    dd.querySelector('.tag-dd-chips').innerHTML = tagChipsHtml(current, source);
+    dd.querySelector('.tag-dd-menu').innerHTML = tagMenuHtml(current, source);
   });
 }
 
@@ -1618,12 +2195,14 @@ function tagDDToggleMenu(dd) {
 
 function tagDDSelect(dd, tagName) {
   const current = [tagName];
+  const source = dd.dataset.source || 'ws';
   dd.dataset.current = JSON.stringify(current);
-  dd.querySelector('.tag-dd-chips').innerHTML = tagChipsHtml(current);
-  dd.querySelector('.tag-dd-menu').innerHTML = tagMenuHtml(current);
+  dd.querySelector('.tag-dd-chips').innerHTML = tagChipsHtml(current, source);
+  dd.querySelector('.tag-dd-menu').innerHTML = tagMenuHtml(current, source);
   dd.querySelector('.tag-dd-menu').classList.remove('open');
   dd.querySelector('.tag-dd-toggle').classList.remove('open');
   if (dd.dataset.prefix === 'entry') markDirtyById(dd.dataset.eid);
+  if (dd.dataset.prefix === 'csv')   syncImportTagsFromDOM();
 }
 
 // ── Delete time entry ────────────────────────────────────────
@@ -1677,6 +2256,11 @@ function executeDelete(entryId) {
 }
 
 // ── Click-outside: cancel open delete confirmations ─────────
+
+document.getElementById('importModal').addEventListener('click', function(e) {
+  // Backdrop click (outside the dialog) closes the modal.
+  if (e.target === this) closeImportModal();
+});
 
 document.addEventListener('click', function(e) {
   if (!document.contains(e.target)) return;  // ignore clicks on just-removed nodes
@@ -1748,8 +2332,37 @@ function updateWeekLabel() {
   document.getElementById('weekLabel').textContent = formatWeekLabel(state.weekStartMs);
 }
 
+function parseOffsetMinutes(raw) {
+  if (!raw || raw === 'Z') return 0;
+  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(String(raw).trim());
+  if (!m) return 0;
+  const sign = m[1] === '-' ? -1 : 1;
+  return sign * (Number(m[2]) * 60 + Number(m[3]));
+}
+
+// A UTC instant shifted so getUTC* getters read configured-zone wall time.
+function shiftedDate(ms) {
+  return new Date(Number(ms) + state.tzOffsetMin * 60 * 1000);
+}
+
 function msToDayKey(ms) {
-  return ['sun','mon','tue','wed','thu','fri','sat'][new Date(ms).getDay()];
+  const d = shiftedDate(ms);
+  return ['sun','mon','tue','wed','thu','fri','sat'][d.getUTCDay()];
+}
+
+// YYYY-MM-DD in the configured zone.
+function dayStringForMs(ms) {
+  const d = shiftedDate(ms);
+  return d.getUTCFullYear() + '-' +
+    String(d.getUTCMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getUTCDate()).padStart(2, '0');
+}
+
+// The configured-zone YYYY-MM-DD for a given week-start + day index.
+// weekStartMs is midnight-Monday server-local; add day index and read
+// the date in the configured zone so it matches entry bucketing.
+function panelDayString(weekStartMs, dayIdx) {
+  return dayStringForMs(weekStartMs + dayIdx * 24 * 60 * 60 * 1000 + 12 * 3600 * 1000);
 }
 
 function hourCell(hrs, isWeekend) {

@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.10.0
+// Version: 1.11.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -33,15 +33,57 @@ function getConfig() {
     .map(function(e) { return String(e).trim().toLowerCase(); })
     .filter(Boolean);
 
+  // TIMEZONE_OFFSET: e.g. "-03:00". Defines "the day" for the heatmap,
+  // CSV row→day matching, and the import guardrail — so all day math is
+  // consistent regardless of the Apps Script server's timezone.
+  const tzOffset = String(cfg['TIMEZONE_OFFSET'] || '-03:00').trim();
+
   _config = {
     API_TOKEN:         token,
     TEAM_ID:           teamId,
     ADMIN_EMAILS:      adminEmails,
+    TIMEZONE_OFFSET:   tzOffset,
     HOURS_TARGET_DAY:  8,
     HOURS_TARGET_WEEK: 40,
   };
 
   return _config;
+}
+
+// ── Timezone / day helpers (configured offset, not server time) ──
+//
+// TIMEZONE_OFFSET (e.g. "-03:00") is parsed to a minute offset from UTC.
+// offsetMillis_ shifts a UTC instant so that a plain UTC getters read the
+// wall-clock time in the configured zone. Used for day-bucketing and the
+// YYYY-MM-DD day string that anchors CSV import.
+
+function tzOffsetMinutes_() {
+  const raw = getConfig().TIMEZONE_OFFSET; // "-03:00" | "+05:30" | "Z"
+  if (!raw || raw === 'Z') return 0;
+  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(raw);
+  if (!m) return 0;
+  const sign = m[1] === '-' ? -1 : 1;
+  return sign * (Number(m[2]) * 60 + Number(m[3]));
+}
+
+// A UTC instant (ms) shifted so getUTC* getters return configured-zone wall time.
+function shiftedDate_(ms) {
+  return new Date(Number(ms) + tzOffsetMinutes_() * 60 * 1000);
+}
+
+// Day-of-week key in the configured zone.
+function dayKeyForMs_(ms) {
+  const d = shiftedDate_(ms);
+  return ['sun','mon','tue','wed','thu','fri','sat'][d.getUTCDay()];
+}
+
+// YYYY-MM-DD in the configured zone.
+function dayStringForMs_(ms) {
+  const d = shiftedDate_(ms);
+  const y = d.getUTCFullYear();
+  const mo = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const da = String(d.getUTCDate()).padStart(2, '0');
+  return y + '-' + mo + '-' + da;
 }
 
 // ── Access Control ───────────────────────────────────────────
@@ -111,6 +153,85 @@ function assertCanAccessEntry_(viewer, entryId) {
   if (ownerId !== viewer.matchedMemberId) throw new Error('Access denied.');
 }
 
+// Lightweight identity for the client: admin flag, the viewer's own member id,
+// and the configured tz offset (so the frontend can compute the day window and
+// decide whether to show the day-panel Import button). Never returns others'
+// data. Denied viewers get { accessDenied, reason }.
+function getViewerContext() {
+  const viewer = resolveViewer_();
+  if (viewer.state === 'no-email' || viewer.state === 'no-match') {
+    return { accessDenied: true, reason: viewer.state };
+  }
+  return {
+    isAdmin:         viewer.isAdmin,
+    matchedMemberId: viewer.matchedMemberId, // null for admins
+    tzOffset:        getConfig().TIMEZONE_OFFSET,
+  };
+}
+
+// ── Import guardrail (server-side, authoritative) ────────────
+//
+// Non-admins may import only for a day within [5 business days ago,
+// 5 business days ahead] — weekends skipped when *counting* the window,
+// but a weekend-dated target is allowed if it falls inside the span.
+// Admins have no restriction. "today" is computed in the configured zone.
+
+function businessDaysBounds_() {
+  const nowMs   = Date.now();
+  const todayStr = dayStringForMs_(nowMs);
+
+  // Walk N business days from an anchor YYYY-MM-DD, skipping Sat/Sun.
+  function walk(fromStr, count, dir) {
+    let d = new Date(fromStr + 'T00:00:00Z');
+    let remaining = count;
+    while (remaining > 0) {
+      d = new Date(d.getTime() + dir * 24 * 60 * 60 * 1000);
+      const dow = d.getUTCDay();
+      if (dow !== 0 && dow !== 6) remaining--;
+    }
+    return d.toISOString().slice(0, 10);
+  }
+
+  // If today is a weekend, anchor counting to it directly (business-day walk
+  // will land on weekdays); inclusive window means today itself is allowed.
+  const earliest = walk(todayStr, 5, -1);
+  const latest   = walk(todayStr, 5, +1);
+  return { earliest: earliest, latest: latest, today: todayStr };
+}
+
+function assertDayInWindow_(viewer, dayString) {
+  if (viewer.isAdmin) return;
+  const b = businessDaysBounds_();
+  if (dayString < b.earliest || dayString > b.latest) {
+    throw new Error('That day is outside the allowed import window (' +
+      b.earliest + ' to ' + b.latest + ').');
+  }
+}
+
+// ── Tag whitelist (Config spreadsheet, "Tags" tab, column A) ─
+//
+// Column A "Tag name" holds the canonical, valid tag names (case-insensitive).
+// Column B "Display Name" is ignored. Header row skipped. Used to hard-reject
+// unknown tags on CSV import.
+let _validTagNames = null;
+function getValidTagNames_() {
+  if (_validTagNames) return _validTagNames;
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheet = ss.getSheetByName('Tags');
+  if (!sheet) throw new Error('Tags sheet not found. Create a tab named "Tags" with a "Tag name" column.');
+
+  const rows = sheet.getDataRange().getValues();
+  const set  = {};
+  rows.forEach(function(row, i) {
+    const name = String(row[0] || '').trim();
+    if (!name) return;
+    if (i === 0 && name.toLowerCase() === 'tag name') return; // skip header
+    set[name.toLowerCase()] = name; // map lc → canonical casing
+  });
+  _validTagNames = set;
+  return _validTagNames;
+}
+
 // ── Entry Point ───────────────────────────────────────────────
 
 function doGet() {
@@ -142,6 +263,15 @@ function getWorkspaceTags() {
   return (data.data || [])
     .map(function(t) { return t.name; })
     .filter(Boolean)
+    .sort(function(a, b) { return a.localeCompare(b); });
+}
+
+// Valid tag names for the CSV import preview (canonical casing, sorted).
+// Mirrors the server-side hard-reject whitelist in importTimeEntries.
+function getImportTagWhitelist() {
+  const set = getValidTagNames_(); // lc → canonical
+  return Object.keys(set)
+    .map(function(k) { return set[k]; })
     .sort(function(a, b) { return a.localeCompare(b); });
 }
 
@@ -295,7 +425,7 @@ function formatEntry(e) {
 }
 
 function msToDayKey(ms) {
-  return ['sun','mon','tue','wed','thu','fri','sat'][new Date(ms).getDay()];
+  return dayKeyForMs_(ms);
 }
 
 // ── Sync: Update a single time entry ─────────────────────────
@@ -419,4 +549,108 @@ function reassignTimeEntry(entryId, newTaskId) {
   assertCanAccessEntry_(resolveViewer_(), entryId);
   clickupPut('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId, { tid: newTaskId });
   return { ok: true };
+}
+
+// ── CSV Import: bulk-create time entries for one day ─────────
+//
+// payload = {
+//   dayString: "YYYY-MM-DD",   // the day panel's date, in configured zone
+//   rows: [ { csvRow, title, ticket, startMs, endMs, billable, tag } ]
+// }
+//
+// Server-side guarantees (never trust the client):
+//   • Assignee is ALWAYS the viewer's own member id (self-only import).
+//   • Non-admins are gated by the 5-business-day window; admins are not.
+//   • Every tag must be in the "Tags" whitelist (hard reject per row).
+//   • Each row's start day (configured zone) must equal dayString.
+//   • Import-what-you-can: one bad row never blocks the others.
+//
+// Returns { ok, assigneeId, results: [ { csvRow, ok, error?, taskName? } ] }.
+
+function importTimeEntries(payload) {
+  const cfg    = getConfig();
+  const viewer = resolveViewer_();
+
+  if (viewer.state === 'no-email' || viewer.state === 'no-match') {
+    throw new Error('Access denied.');
+  }
+
+  // Self-only: resolve the importer's own member id. Admins import to
+  // themselves too, so they must also have a matched member.
+  let assigneeId = viewer.matchedMemberId;
+  if (!assigneeId) {
+    // Admin whose Google email isn't a ClickUp member can't self-import.
+    const email = viewer.email;
+    const match = getRawMembers_().find(function(m) {
+      return String(m.user.email || '').trim().toLowerCase() === email;
+    });
+    if (match) assigneeId = String(match.user.id);
+  }
+  if (!assigneeId) {
+    throw new Error('Your account is not a ClickUp member, so entries cannot be assigned to you.');
+  }
+
+  const dayString = String((payload && payload.dayString) || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dayString)) throw new Error('Invalid import day.');
+
+  // Guardrail (admins exempt).
+  assertDayInWindow_(viewer, dayString);
+
+  const validTags = getValidTagNames_(); // lc → canonical
+  const rows = (payload && payload.rows) || [];
+  const results = [];
+
+  rows.forEach(function(row) {
+    const csvRow = row.csvRow;
+    try {
+      const title  = String(row.title || '').trim();
+      const ticket = String(row.ticket || '').trim().toUpperCase();
+      const startMs = Number(row.startMs);
+      const endMs   = Number(row.endMs);
+      const billable = !!row.billable;
+      const tag = String(row.tag || '').trim();
+
+      if (!title)  throw new Error('Missing title.');
+      if (!ticket) throw new Error('Missing ticket.');
+      if (!startMs || !endMs || endMs <= startMs) throw new Error('Invalid start/end.');
+
+      // Row must belong to the target day (configured zone).
+      if (dayStringForMs_(startMs) !== dayString) {
+        throw new Error('Row is not on ' + dayString + '.');
+      }
+
+      // Tag whitelist (hard).
+      let canonicalTag = null;
+      if (tag) {
+        const hit = validTags[tag.toLowerCase()];
+        if (!hit) throw new Error('Tag "' + tag + '" is not in the allowed list.');
+        canonicalTag = hit;
+      }
+
+      // Resolve custom ticket ID → internal task id.
+      const resolved = lookupTaskByCustomId(ticket); // throws if not found
+      const duration = endMs - startMs;
+
+      const body = {
+        tid:         resolved.taskId,
+        start:       String(startMs),
+        end:         String(endMs),
+        duration:    String(duration),
+        description: title,
+        billable:    billable,
+        assignee:    Number(assigneeId),
+      };
+      if (canonicalTag) {
+        body.tags = [{ name: canonicalTag }];
+        body.tag_action = 'replace';
+      }
+
+      clickupPost('/team/' + cfg.TEAM_ID + '/time_entries', body);
+      results.push({ csvRow: csvRow, ok: true, taskName: resolved.taskName });
+    } catch (e) {
+      results.push({ csvRow: csvRow, ok: false, error: e.message });
+    }
+  });
+
+  return { ok: true, assigneeId: assigneeId, results: results };
 }

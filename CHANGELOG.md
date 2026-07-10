@@ -7,7 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.10.0] — 2026-07-10
+## [1.11.0] — 2026-07-10
+
+### Added
+- **CSV time import (day-scoped, self-only).** In your own day panel, **⬆ Import CSV** opens an editable preview and bulk-creates time entries on your own timesheet. Only rows matching the open day are imported, so a single weekly export can be used one day at a time.
+- **Import preview** with per-row status: overlaps against existing ClickUp entries (same task → "existing", different task → "conflict") and against other rows in the file ("csv overlap") are unchecked by default but re-checkable; title, ticket, tag, and billable are editable inline (times are fixed in the CSV).
+- **Tag whitelist.** A new `Tags` tab (column A `Tag name`) defines valid import tags; rows with an unknown tag are hard-blocked until fixed. The preview's tag dropdown is sourced from this list.
+- **Import window guardrail.** Non-admins may import only for a day within 5 business days back through 5 business days ahead (weekends skipped when counting); the button is hidden outside that window. Admins have no restriction.
+- **`TIMEZONE_OFFSET` config row** (e.g. `-03:00`, default `-03:00`) now defines "the day" consistently across the app.
+
+### Changed
+- **Day bucketing now uses `TIMEZONE_OFFSET`** instead of the Apps Script server's timezone. The weekly heatmap and the import day-matching now agree, so late-night entries (e.g. `23:30 -03:00`) land on the correct day cell.
+
+### Security
+- Import is **self-only and server-enforced**: the assignee is always the viewer's own ClickUp member id — the client never supplies it. The 5-business-day window, the tag whitelist, and per-row day-matching are all re-validated server-side in `importTimeEntries`; client values are never trusted.
+- Import fails closed for viewers with no email / no member match, exactly like the rest of the app.
+
+### Backend (Code.gs)
+- `getConfig` parses `TIMEZONE_OFFSET`; new `tzOffsetMinutes_`, `shiftedDate_`, `dayKeyForMs_`, `dayStringForMs_` helpers. `msToDayKey` routes through the configured offset.
+- New `getViewerContext` (admin flag, own member id, tz offset for the client), `getValidTagNames_` + `getImportTagWhitelist` (reads the `Tags` tab), `businessDaysBounds_` + `assertDayInWindow_` (guardrail), and `importTimeEntries` (resolve ticket → create, import-what-you-can, per-row success/failure summary).
+
+### Frontend (Index.html)
+- Day-panel **Import CSV** button gated by `viewingOwnTimesheet()` + `dayInWindow()`; re-evaluated on panel open, refresh, and when viewer context loads.
+- Ported CSV parser from the GCal→ClickUp importer; new import modal with editable preview, overlap detection, whitelist validation, and result badges.
+- Tag dropdown builders are now source-aware (`data-source`): entry/split use the live workspace time-entry tags; the import preview uses the `Tags` whitelist.
+
+### Deployment note
+- Add the `TIMEZONE_OFFSET` row and the `Tags` tab to your Config spreadsheet before deploying. See README.
 
 ### Added
 - **Per-user access control.** Non-admin viewers now see only their own time data; admins see everyone. Identity is the viewer's Google login email (`Session.getActiveUser().getEmail()`), matched case-insensitively against ClickUp member emails. Admins are listed in a new `ADMIN_EMAILS` row in the Config sheet (comma-separated).
