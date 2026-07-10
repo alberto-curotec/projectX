@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.12.4] — 2026-07-10
+
+### Added
+- **Screen lock during import.** While entries are being written to ClickUp, the import dialog shows a blocking overlay with a spinner and can't be edited, dismissed, or re-submitted until the import finishes (success or failure).
+
+---
+
 ## [1.12.3] — 2026-07-10
 
 ### Changed

@@ -779,11 +779,19 @@
   .import-modal.hidden { display: none; }
   .btn-import.hidden { display: none; }
   .import-dialog {
+    position: relative;
     background: var(--surface); border: 1px solid var(--border);
     border-radius: 12px; width: 100%; max-width: 1280px; max-height: 88vh;
     display: flex; flex-direction: column; overflow: hidden;
     box-shadow: 0 24px 64px rgba(0,0,0,.5);
   }
+  .import-lock {
+    position: absolute; inset: 0; z-index: 500;
+    background: rgba(15,17,23,.72); backdrop-filter: blur(1px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  }
+  .import-lock.hidden { display: none; }
+  .import-lock-text { font-size: 13px; color: var(--text); font-family: 'DM Mono', monospace; }
   .import-head {
     padding: 16px 20px; border-bottom: 1px solid var(--border);
     display: flex; align-items: center; gap: 12px; flex-shrink: 0;
@@ -938,6 +946,10 @@
     </div>
     <div class="import-body" id="importBody"></div>
     <div class="import-foot" id="importFoot"></div>
+    <div class="import-lock hidden" id="importLock">
+      <div class="spinner"></div>
+      <div class="import-lock-text" id="importLockText">Importing…</div>
+    </div>
   </div>
 </div>
 
@@ -966,6 +978,7 @@ const state = {
   tagRules:      null,             // [{ keyword, tag }] in sheet order
   ticketTagMemory: null,           // { "CTK-1234": "tagname" } remembered on import
   ticketCache:   {},               // { "CTK-1234": { found, taskName } } preview resolves
+  importLocked:  false,            // true while an import is in flight (locks the modal)
 };
 
 // ── Boot ───────────────────────────────────────────────────────
@@ -1859,8 +1872,10 @@ function openImportModalError(msg, dayString) {
 }
 
 function closeImportModal() {
+  if (state.importLocked) return; // don't allow closing mid-import
   document.getElementById('importModal').classList.add('hidden');
   document.getElementById('importBody').innerHTML = '';
+  setImportLocked(false);
   state.csv = null;
 }
 
@@ -2241,6 +2256,18 @@ function renderImportFoot() {
   if (btn) btn.addEventListener('click', runImport);
 }
 
+function setImportLocked(locked, text) {
+  const lock = document.getElementById('importLock');
+  if (!lock) return;
+  if (locked) {
+    document.getElementById('importLockText').textContent = text || 'Importing…';
+    lock.classList.remove('hidden');
+  } else {
+    lock.classList.add('hidden');
+  }
+  state.importLocked = locked;
+}
+
 function runImport() {
   const { dayString, items } = state.csv;
   const toImport = items.filter(it => it.include && !rowBlocked(it));
@@ -2248,6 +2275,7 @@ function runImport() {
 
   const btn = document.getElementById('btnDoImport');
   if (btn) { btn.disabled = true; btn.textContent = 'Importing…'; }
+  setImportLocked(true, 'Importing ' + toImport.length + ' entr' + (toImport.length === 1 ? 'y' : 'ies') + '…');
 
   const payload = {
     dayString,
@@ -2276,10 +2304,12 @@ function runImport() {
       // Re-render preview with result badges; refresh the week/panel underneath.
       items.forEach((it, i) => { updateImportRowBadge(i); updateImportRowClass(i); });
       renderImportFoot();
+      setImportLocked(false);
       refreshUnderlyingDay();
     })
     .withFailureHandler(err => {
       if (btn) { btn.disabled = false; btn.textContent = 'Import ' + toImport.length; }
+      setImportLocked(false);
       showToast('Import failed: ' + err.message, true);
     })
     .importTimeEntries(payload);
