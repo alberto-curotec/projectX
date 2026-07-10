@@ -48,15 +48,25 @@ Built as a companion tool to [clickup-time-entries-sheet](https://github.com/you
 
 ### 2. Configure your credentials
 
-In `Code.gs`, set the two constants at the top:
+Credentials live in a **Google Sheet**, not in code. In `Code.gs`, set the one pointer constant:
 
 ```javascript
-const CONFIG = {
-  API_TOKEN: 'YOUR_CLICKUP_API_TOKEN',  // ClickUp → Profile → Apps → API Token
-  TEAM_ID:   'YOUR_TEAM_ID',            // ClickUp → Settings → Workspace ID
-  ...
-};
+const SPREADSHEET_ID = 'YOUR_SPREADSHEET_ID'; // the Sheet holding the Config tab
 ```
+
+In that spreadsheet, create a tab named **`Config`** with key/value rows:
+
+| Key | Value |
+|---|---|
+| `CLICKUP_API_TOKEN` | your ClickUp API token (ClickUp → Profile → Apps → API Token) |
+| `CLICKUP_TEAM_ID` | your ClickUp Workspace/Team ID |
+| `ADMIN_EMAILS` | comma-separated Google emails of admins, e.g. `you@curotec.com, boss@curotec.com` |
+
+**Access model:**
+- Emails in `ADMIN_EMAILS` see **all** developers and can edit any entry.
+- Everyone else sees **only their own** time data — matched by their Google login email to their ClickUp member email (case-insensitive) — with full edit/split/delete/reassign on their own entries.
+- If a viewer's email can't be determined or doesn't match a ClickUp member, they get a "You don't have access" screen and no data. (So a developer's ClickUp email must equal their Google login email.)
+- The Config sheet should **not** be shared with developers — it holds the token and admin list.
 
 **Finding your Team ID:** In ClickUp, go to Settings → Workspace. The ID appears in the URL or under Workspace settings.
 
@@ -65,9 +75,11 @@ const CONFIG = {
 1. Click **Deploy → New deployment**
 2. Type: **Web app**
 3. Execute as: **Me**
-4. Who has access: **Anyone within your organization** (or Anyone, if you want external PMs to use it)
+4. Who has access: **Anyone within [your Workspace domain]**
 5. Click **Deploy**
 6. Copy the web app URL and share with your team
+
+> ⚠️ **Access control depends on this deployment setting.** Viewer identity comes from `Session.getActiveUser().getEmail()`, which only returns the real viewer email when the app is deployed **Execute as: Me** with access limited to **Anyone within your Workspace domain**, and the viewer is signed in with a domain account. If access is set to plain "Anyone", the email comes back empty and everyone (except the deployer) fails closed.
 
 ### 4. Permissions
 
@@ -82,7 +94,7 @@ On first run, Google will ask you to authorize:
 | Setting | Recommended value |
 |---|---|
 | Execute as | Me (the script owner) |
-| Who has access | Anyone in your org |
+| Who has access | Anyone within your Workspace domain |
 | ClickUp API token | Read + Write time entries |
 
 ---

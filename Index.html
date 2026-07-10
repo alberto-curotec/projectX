@@ -897,8 +897,12 @@ function loadMembers() {
   showLoading('Loading team…');
   google.script.run
     .withSuccessHandler(members => {
-      state.members = members;
       hideLoading();
+      if (members && members.accessDenied) {
+        renderAccessDenied(members.reason);
+        return;
+      }
+      state.members = members;
       renderList();
     })
     .withFailureHandler(err => {
@@ -906,6 +910,19 @@ function loadMembers() {
       showToast('Error: ' + err.message, true);
     })
     .getMembers();
+}
+
+function renderAccessDenied(reason) {
+  state.members = [];
+  const msg = (reason === 'no-email')
+    ? 'We couldn\u2019t verify your Google identity. Make sure you\u2019re signed in with your Curotec account.'
+    : 'Your account isn\u2019t linked to a ClickUp member. Contact your admin to get access.';
+  document.getElementById('listContent').innerHTML =
+    '<div class="empty-state">' +
+      '<div class="icon">\uD83D\uDD12</div>' +
+      '<p><strong>You don\u2019t have access</strong></p>' +
+      '<p style="opacity:.7;max-width:340px;margin:8px auto 0">' + esc(msg) + '</p>' +
+    '</div>';
 }
 
 function renderList() {

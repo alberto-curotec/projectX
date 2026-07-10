@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.10.0] — 2026-07-10
+
+### Added
+- **Per-user access control.** Non-admin viewers now see only their own time data; admins see everyone. Identity is the viewer's Google login email (`Session.getActiveUser().getEmail()`), matched case-insensitively against ClickUp member emails. Admins are listed in a new `ADMIN_EMAILS` row in the Config sheet (comma-separated).
+- **Fail-closed by default.** If the viewer's email can't be determined (e.g. deployed outside the Workspace domain) or doesn't match any ClickUp member, they see a "You don't have access — contact your admin" screen and no data is returned.
+
+### Security
+- All filtering and ownership checks are **server-side**. The frontend never receives other users' data.
+- Read scope: non-admins calling `getDeveloperWeekData` are forced to their own member id regardless of the id sent by the client.
+- Write scope: `saveEntryChanges`, `splitTimeEntry`, `deleteTimeEntry`, and `reassignTimeEntry` verify entry ownership by fetching the entry server-side and comparing `entry.user.id` to the viewer's matched member id. `splitTimeEntry` reuses its existing entry fetch (no extra call) and forces the split's assignee to the viewer for non-admins.
+
+### Backend (Code.gs)
+- `getConfig` parses `ADMIN_EMAILS` (normalized lowercase/trim).
+- New `getRawMembers_` (shared team fetch, guests excluded), `resolveViewer_` (`admin`/`scoped`/`no-email`/`no-match`), and `assertCanAccessEntry_` helpers.
+- `getMembers` returns `{ accessDenied: true, reason }` when the viewer fails closed; otherwise scopes the list to the viewer for non-admins.
+
+### Frontend (Index.html)
+- `loadMembers` detects the `accessDenied` sentinel and renders a lock screen via new `renderAccessDenied`.
+
+### Deployment note
+- Web app must be deployed **Execute as: Me** + **Who has access: Anyone within [your Workspace domain]** for viewer email resolution to work. See README.
+
+---
+
 ## [1.9.1] — 2026-06-30
 
 ### Fixed

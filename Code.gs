@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.9.1
+// Version: 1.10.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -27,14 +27,88 @@ function getConfig() {
   if (!token)  throw new Error('CLICKUP_API_TOKEN not found in Config sheet.');
   if (!teamId) throw new Error('CLICKUP_TEAM_ID not found in Config sheet.');
 
+  // ADMIN_EMAILS: comma-separated, normalized (lowercase + trim). Optional.
+  const adminEmails = (cfg['ADMIN_EMAILS'] || '')
+    .split(',')
+    .map(function(e) { return String(e).trim().toLowerCase(); })
+    .filter(Boolean);
+
   _config = {
     API_TOKEN:         token,
     TEAM_ID:           teamId,
+    ADMIN_EMAILS:      adminEmails,
     HOURS_TARGET_DAY:  8,
     HOURS_TARGET_WEEK: 40,
   };
 
   return _config;
+}
+
+// ── Access Control ───────────────────────────────────────────
+//
+// Deployment MUST be "Execute as: Me" + "Who has access: Anyone within
+// [your Workspace domain]" so Session.getActiveUser().getEmail() returns
+// the real viewer email. Outside the domain it comes back empty → the
+// viewer fails closed (no data). Admins (ADMIN_EMAILS in Config) see
+// everyone; everyone else sees only the ClickUp member whose email
+// matches their Google login. No match / no email = no access.
+
+// Raw team members (before the Screen-1 shaping in getMembers).
+// Shared by resolveViewer_ and getMembers to avoid a second /team call.
+let _rawMembers = null;
+function getRawMembers_() {
+  if (_rawMembers) return _rawMembers;
+  const cfg   = getConfig();
+  const data  = clickupGet('/team');
+  const teams = data.teams || [];
+  const team  = teams.find(t => t.id === cfg.TEAM_ID) || teams[0];
+  if (!team) throw new Error('Team not found. Check CLICKUP_TEAM_ID in your Config sheet.');
+  _rawMembers = (team.members || []).filter(m => Number(m.user.role) !== 4); // exclude guests
+  return _rawMembers;
+}
+
+// Resolves the current viewer's identity and access level.
+// Returns { email, isAdmin, matchedMemberId, state }
+//   state: 'admin' | 'scoped' | 'no-email' | 'no-match'
+function resolveViewer_() {
+  const cfg = getConfig();
+
+  let email = '';
+  try { email = (Session.getActiveUser().getEmail() || '').trim().toLowerCase(); }
+  catch (e) { email = ''; }
+
+  if (!email) {
+    return { email: '', isAdmin: false, matchedMemberId: null, state: 'no-email' };
+  }
+
+  if (cfg.ADMIN_EMAILS.indexOf(email) !== -1) {
+    return { email: email, isAdmin: true, matchedMemberId: null, state: 'admin' };
+  }
+
+  const match = getRawMembers_().find(function(m) {
+    return String(m.user.email || '').trim().toLowerCase() === email;
+  });
+
+  if (match) {
+    return { email: email, isAdmin: false, matchedMemberId: String(match.user.id), state: 'scoped' };
+  }
+
+  return { email: email, isAdmin: false, matchedMemberId: null, state: 'no-match' };
+}
+
+// Throws unless the viewer is an admin or owns the given entry.
+// Ownership is verified server-side by fetching the entry and reading
+// entry.user.id — never trusted from the client.
+function assertCanAccessEntry_(viewer, entryId) {
+  if (viewer.isAdmin) return;
+  if (viewer.state !== 'scoped') throw new Error('Access denied.');
+
+  const cfg     = getConfig();
+  const current = clickupGet('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId);
+  const entry   = current.data || current;
+  const ownerId = String((entry.user && entry.user.id) || '');
+
+  if (ownerId !== viewer.matchedMemberId) throw new Error('Access denied.');
 }
 
 // ── Entry Point ───────────────────────────────────────────────
@@ -140,15 +214,24 @@ function clickupDelete(path) {
 // ── Screen 1: Developer List ──────────────────────────────────
 
 function getMembers() {
-  const cfg   = getConfig();
-  const favs  = getFavorites();
-  const data  = clickupGet('/team');
-  const teams = data.teams || [];
-  const team  = teams.find(t => t.id === cfg.TEAM_ID) || teams[0];
-  if (!team) throw new Error('Team not found. Check CLICKUP_TEAM_ID in your Config sheet.');
+  const favs   = getFavorites();
+  const viewer = resolveViewer_();
 
-  return (team.members || [])
-    .filter(m => Number(m.user.role) !== 4)  // exclude guest role
+  // Fail closed: no viewer email, or email not matched to any member.
+  if (viewer.state === 'no-email' || viewer.state === 'no-match') {
+    return { accessDenied: true, reason: viewer.state };
+  }
+
+  let members = getRawMembers_();
+
+  // Non-admins see only their own matched member.
+  if (!viewer.isAdmin) {
+    members = members.filter(function(m) {
+      return String(m.user.id) === viewer.matchedMemberId;
+    });
+  }
+
+  return members
     .map(m => ({
       id:         String(m.user.id),
       name:       m.user.username || m.user.email,
@@ -169,10 +252,17 @@ function initials(name) {
 // ── Screen 2: Developer Time View ────────────────────────────
 
 function getDeveloperWeekData(userId, weekStartMs) {
-  const cfg       = getConfig();
+  const cfg    = getConfig();
+  const viewer = resolveViewer_();
+
+  // Non-admins can only ever fetch their own week — ignore the client-supplied id.
+  if (!viewer.isAdmin) {
+    if (viewer.state !== 'scoped') throw new Error('Access denied.');
+    userId = viewer.matchedMemberId;
+  }
+
   const weekStart = new Date(weekStartMs);
   const weekEnd   = new Date(weekStartMs + 7 * 24 * 60 * 60 * 1000 - 1);
-
   const path    = `/team/${cfg.TEAM_ID}/time_entries?start_date=${weekStart.getTime()}&end_date=${weekEnd.getTime()}&assignee=${userId}`;
   const data    = clickupGet(path);
   const entries = (data.data || []).map(formatEntry);
@@ -213,6 +303,8 @@ function msToDayKey(ms) {
 function saveEntryChanges(payload) {
   const cfg = getConfig();
   const { entryId, description, billable, tags } = payload;
+
+  assertCanAccessEntry_(resolveViewer_(), entryId);
 
   const body = {};
   if (description !== undefined) body.description = description;
@@ -262,11 +354,23 @@ function splitTimeEntry(payload) {
   const cfg = getConfig();
   const { entryId, splitMs, newTaskId, newDescription, newBillable, newTags, userId } = payload;
 
+  const viewer = resolveViewer_();
+  if (!viewer.isAdmin && viewer.state !== 'scoped') throw new Error('Access denied.');
+
   // 1. Fetch original entry
   const current = clickupGet(`/team/${cfg.TEAM_ID}/time_entries/${entryId}`);
   const entry   = current.data || current;
   const origStart    = Number(entry.start);
   const origDuration = Number(entry.duration);
+
+  // Ownership check reuses the fetch above (no extra call).
+  if (!viewer.isAdmin) {
+    const ownerId = String((entry.user && entry.user.id) || '');
+    if (ownerId !== viewer.matchedMemberId) throw new Error('Access denied.');
+  }
+
+  // Non-admins can only ever create the split on their own timesheet.
+  const assigneeId = viewer.isAdmin ? userId : viewer.matchedMemberId;
 
   if (splitMs <= 0 || splitMs >= origDuration) {
     throw new Error('Split amount must be between 0 and the full duration (' + origDuration + 'ms).');
@@ -287,7 +391,7 @@ function splitTimeEntry(payload) {
     duration:    String(splitMs),
     description: newDescription || '',
     billable:    !!newBillable,
-    assignee:    userId ? Number(userId) : undefined,
+    assignee:    assigneeId ? Number(assigneeId) : undefined,
   };
   if (newTags && newTags.length > 0) {
     createBody.tags = newTags.map(name => ({ name }));
@@ -303,6 +407,7 @@ function splitTimeEntry(payload) {
 
 function deleteTimeEntry(entryId) {
   const cfg = getConfig();
+  assertCanAccessEntry_(resolveViewer_(), entryId);
   clickupDelete('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId);
   return { ok: true };
 }
@@ -311,6 +416,7 @@ function deleteTimeEntry(entryId) {
 
 function reassignTimeEntry(entryId, newTaskId) {
   const cfg = getConfig();
+  assertCanAccessEntry_(resolveViewer_(), entryId);
   clickupPut('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId, { tid: newTaskId });
   return { ok: true };
 }
