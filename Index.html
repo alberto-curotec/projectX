@@ -780,7 +780,7 @@
   .btn-import.hidden { display: none; }
   .import-dialog {
     background: var(--surface); border: 1px solid var(--border);
-    border-radius: 12px; width: 100%; max-width: 920px; max-height: 88vh;
+    border-radius: 12px; width: 100%; max-width: 1280px; max-height: 88vh;
     display: flex; flex-direction: column; overflow: hidden;
     box-shadow: 0 24px 64px rgba(0,0,0,.5);
   }
@@ -1974,7 +1974,10 @@ function applyTicketResolution(ticketUpper, res) {
     if ((it.ticket || '').toUpperCase() !== ticketUpper) return;
     it.resolveStatus = res.found ? 'found' : 'notfound';
     it.taskName = res.found ? (res.taskName || '') : '';
-    if (!res.found) it.include = false;
+    // Now that the ticket state is known, default the include: on if the row is
+    // fully clean, off if anything blocks it. (Rows start pending → unchecked;
+    // this is what actually checks the clean ones once resolution completes.)
+    it.include = !rowBlocked(it);
     updateImportRowTask(i);
     updateImportRowBadge(i);
     updateImportRowClass(i);
@@ -2384,11 +2387,33 @@ function tagDDToggleMenu(dd) {
   document.querySelectorAll('.tag-dd-menu.open').forEach(m => {
     if (m !== menu) {
       m.classList.remove('open');
+      m.style.cssText = '';
       m.closest('.tag-dd').querySelector('.tag-dd-toggle').classList.remove('open');
     }
   });
   menu.classList.toggle('open', willOpen);
   toggle.classList.toggle('open', willOpen);
+  if (willOpen) {
+    // Position as fixed at the toggle's location so the menu escapes the
+    // scrolling table's overflow clipping and per-row stacking contexts.
+    const r = toggle.getBoundingClientRect();
+    const maxH = 200;
+    const below = window.innerHeight - r.bottom;
+    const openUp = below < maxH && r.top > below;
+    menu.style.position = 'fixed';
+    menu.style.left = r.left + 'px';
+    menu.style.width = r.width + 'px';
+    menu.style.zIndex = '400';
+    if (openUp) {
+      menu.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+      menu.style.top = 'auto';
+    } else {
+      menu.style.top = (r.bottom + 4) + 'px';
+      menu.style.bottom = 'auto';
+    }
+  } else {
+    menu.style.cssText = '';
+  }
 }
 
 function tagDDSelect(dd, tagName) {
@@ -2396,8 +2421,10 @@ function tagDDSelect(dd, tagName) {
   const source = dd.dataset.source || 'ws';
   dd.dataset.current = JSON.stringify(current);
   dd.querySelector('.tag-dd-chips').innerHTML = tagChipsHtml(current, source);
-  dd.querySelector('.tag-dd-menu').innerHTML = tagMenuHtml(current, source);
-  dd.querySelector('.tag-dd-menu').classList.remove('open');
+  const menu = dd.querySelector('.tag-dd-menu');
+  menu.innerHTML = tagMenuHtml(current, source);
+  menu.classList.remove('open');
+  menu.style.cssText = '';
   dd.querySelector('.tag-dd-toggle').classList.remove('open');
   if (dd.dataset.prefix === 'entry') markDirtyById(dd.dataset.eid);
   if (dd.dataset.prefix === 'csv')   syncImportTagsFromDOM();
@@ -2476,6 +2503,7 @@ document.addEventListener('click', function(e) {
     const dd = m.closest('.tag-dd');
     if (dd && !dd.contains(e.target)) {
       m.classList.remove('open');
+      m.style.cssText = '';
       dd.querySelector('.tag-dd-toggle').classList.remove('open');
     }
   });

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.12.2] — 2026-07-10
+
+### Changed
+- Widened the CSV import dialog (`max-width` 920px → 1280px) for more room across the preview columns.
+
+---
+
+## [1.12.1] — 2026-07-10
+
+### Fixed
+- **Rows no longer auto-selected on load.** v1.12.0 started every row as `pending` (blocked) during async ticket resolution but never re-enabled the checkbox once a ticket resolved cleanly, so nothing stayed checked. Clean rows are now checked automatically once their ticket resolves; blocked rows (overlap, not-found, bad tag) stay unchecked.
+- **Tag dropdown rendered broken for rows below the first.** The dropdown menu was `position: absolute` inside the scrolling preview table, so it was clipped by the table's overflow and painted through the rows beneath it (opacity stacking contexts). The open menu is now positioned `fixed` at the toggle's location, escaping all table clipping and stacking — and flips upward near the bottom of the viewport.
+
+---
+
 ## [1.12.0] — 2026-07-10
 
 ### Added
