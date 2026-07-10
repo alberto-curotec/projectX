@@ -1216,16 +1216,12 @@ function renderTimeScreen() {
   headHtml += '<th>Total</th></tr>';
   head.innerHTML = headHtml;
 
-  // Table body — single row for this developer
+  // Table body — single row for this developer. Always render the day cells
+  // (even at zero) so the day buttons are available on empty/new weeks — e.g.
+  // to import time into a week that has none yet.
   const body   = document.getElementById('tableBody');
   const byDay  = data.byDay;
   const empty  = document.getElementById('emptyEntries');
-
-  if (data.entries.length === 0) {
-    body.innerHTML = '';
-    empty.classList.remove('hidden');
-    return;
-  }
   empty.classList.add('hidden');
 
   let row = '<tr>';

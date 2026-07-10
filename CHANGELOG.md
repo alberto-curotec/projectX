@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.12.5] — 2026-07-10
+
+### Fixed
+- **Empty weeks now show the day cells.** Previously, a developer with no entries for the week rendered only a "No time entries" message, hiding the clickable day cells — which meant no way to open a day (or the Import CSV button) on a fresh/empty week. The weekly row now always renders (zeros for empty days), so days are always clickable and time can be imported into an otherwise-empty week.
+
+---
+
 ## [1.12.4] — 2026-07-10
 
 ### Added
