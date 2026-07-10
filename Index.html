@@ -1793,6 +1793,7 @@ document.getElementById('csvFileInput').addEventListener('change', async functio
 
     // Keep only rows on the selected day (configured zone).
     const dayRows = parsed.rows.filter(r => dayStringForMs(r.startMs) === dayString);
+    showToast('Parsed ' + parsed.rows.length + ' rows, ' + dayRows.length + ' on ' + dayString, false);
 
     // Ensure both tag lists are loaded before rendering the preview.
     ensureTags();
@@ -1807,7 +1808,11 @@ function ensureImportTags(done) {
   if (state.importTags) { done(); return; }
   google.script.run
     .withSuccessHandler(list => { state.importTags = list || []; done(); })
-    .withFailureHandler(() => { state.importTags = []; done(); })
+    .withFailureHandler(err => {
+      state.importTags = [];
+      showToast('Tag list error: ' + (err && err.message ? err.message : 'could not load Tags tab'), true);
+      done();
+    })
     .getImportTagWhitelist();
 }
 
@@ -1955,6 +1960,7 @@ function renderImportPreview() {
   refreshAllTagMenus();
   wireImportPreview();
   renderImportFoot();
+  document.getElementById('importModal').classList.remove('hidden');
 }
 
 function wireImportPreview() {

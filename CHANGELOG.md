@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.11.3] — 2026-07-10
+
+### Fixed
+- **CSV preview never appeared.** The file parsed and matched rows to the day correctly, but `renderImportPreview` populated the modal body without removing its `hidden` class, so the preview stayed invisible (only the error path un-hid the modal). The preview now shows after rendering.
+
+### Diagnostics
+- A temporary toast after parsing reports how many rows were read and how many matched the open day (e.g. "Parsed 14 rows, 14 on 2026-07-09"). Kept for now to aid testing; will be removed once the feature is confirmed stable.
+
+---
+
 ## [1.11.2] — 2026-07-10
 
 ### Fixed
