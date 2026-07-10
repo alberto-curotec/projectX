@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.12.3] — 2026-07-10
+
+### Changed
+- Capped the import preview's tag column width (dropdown max 200px, selected tag truncates with an ellipsis) so a long selected tag no longer widens the column.
+
+---
+
 ## [1.12.2] — 2026-07-10
 
 ### Changed

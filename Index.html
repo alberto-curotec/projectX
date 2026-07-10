@@ -834,7 +834,11 @@
   .csv-badge.badtag  { color: var(--red); background: var(--red-bg); border: 1px solid var(--red); }
   .csv-badge.ok      { color: var(--green); background: var(--green-bg); border: 1px solid var(--green); }
   .csv-badge.failed  { color: var(--red); background: var(--red-bg); border: 1px solid var(--red); }
-  .csv-tag-cell .tag-dd { min-width: 130px; }
+  .csv-tag-cell .tag-dd { min-width: 130px; max-width: 200px; }
+  .csv-tag-cell .tag-dd-chips { flex-wrap: nowrap; overflow: hidden; }
+  .csv-tag-cell .tag-chip {
+    max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .import-summary { font-size: 13px; color: var(--muted); margin-right: auto; }
   .btn-do-import {
     background: var(--accent); border: 1px solid var(--accent); color: #fff;
