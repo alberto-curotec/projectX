@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.11.1] — 2026-07-10
+
+### Fixed
+- **Import CSV modal showed permanently (empty) on every screen.** The modal's `.import-modal.hidden` was overridden by its own `display: flex` because no matching hidden rule existed (the app has no generic `.hidden` utility — only element-specific ones). Added `.import-modal.hidden { display: none }` and `.btn-import.hidden { display: none }` so the modal stays closed until a CSV is chosen and the day-panel import button hides correctly when it shouldn't be shown.
+
+---
+
 ## [1.11.0] — 2026-07-10
 
 ### Added
