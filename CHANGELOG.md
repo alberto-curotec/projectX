@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.13.0] — 2026-07-10
+
+### Added
+- **Ticket search in the import preview.** The Ticket field now does double duty: type a `CTK-XXXXX` ID to use it directly, or type 4+ characters of text to live-search your open ClickUp tasks by name (all words must match). Picking a result fills in that task's custom ID (or raw ID if it has no custom ID) and resolves it. Ported from the GCal→ClickUp extension; searches tasks assigned to you (import is self-only), debounced 400ms, capped at 10 results.
+
+### Changed
+- **Tag field disabled until the ticket resolves.** A row's tag dropdown is greyed out and non-interactive until its ticket resolves to a real task. This also fixes a rendering glitch where the tag menu could paint behind other rows when no ticket was set.
+
+### Backend (Code.gs)
+- New `searchMyTasks(query)`: self-assigned open-task search, word-substring match on task name, returns `{ id, name }` (≤10), non-throwing.
+
+### Frontend (Index.html)
+- Ticket combo-box with a per-row search dropdown (fixed-positioned to escape table clipping); result selection sets and resolves the ticket. Tag cell gains a disabled state tied to ticket resolution.
+
+---
+
 ## [1.12.6] — 2026-07-10
 
 ### Fixed

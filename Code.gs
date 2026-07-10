@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.12.6
+// Version: 1.13.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -535,6 +535,39 @@ function resolveTicketForPreview(customId) {
     return { customId: id, found: true, taskName: r.taskName };
   } catch (e) {
     return { customId: id, found: false };
+  }
+}
+
+// Live ticket search for the import preview's combo-box. Searches open tasks
+// assigned to the VIEWER (self-only import → self-assigned tasks), matching
+// where every query word appears in the task name (case-insensitive). Returns
+// up to 10 { id (custom_id||id), name }. Non-throwing → returns [] on error.
+function searchMyTasks(query) {
+  try {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return [];
+
+    const viewer = resolveViewer_();
+    const userId = viewer.matchedMemberId;
+    if (!userId) return []; // no self identity → nothing to search
+
+    const cfg = getConfig();
+    const url = '/team/' + cfg.TEAM_ID + '/task' +
+                '?assignees[]=' + encodeURIComponent(userId) +
+                '&include_closed=false&subtasks=true&page=0';
+    const data = clickupGet(url);
+
+    const words = q.split(/\s+/).filter(Boolean);
+    return (data.tasks || [])
+      .filter(function(t) {
+        if (!t.name) return false;
+        const name = t.name.toLowerCase();
+        return words.every(function(w) { return name.indexOf(w) !== -1; });
+      })
+      .slice(0, 10)
+      .map(function(t) { return { id: t.custom_id || t.id, name: t.name }; });
+  } catch (e) {
+    return [];
   }
 }
 

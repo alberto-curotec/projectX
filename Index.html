@@ -827,6 +827,26 @@
   }
   .csv-ticket-input { font-family: 'DM Mono', monospace; width: 90px; }
   .csv-ticket-input.invalid { border-color: var(--red); }
+  .csv-ticket-combo { position: relative; }
+  .csv-ticket-dd {
+    display: none; position: absolute; top: calc(100% + 3px); left: 0;
+    min-width: 320px; max-width: 460px; max-height: 240px; overflow-y: auto;
+    list-style: none; margin: 0; padding: 4px;
+    background: var(--surface); border: 1px solid var(--border2);
+    border-radius: var(--radius); z-index: 450;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  }
+  .csv-ticket-dd.open { display: block; }
+  .csv-ticket-opt {
+    display: flex; gap: 8px; align-items: baseline; padding: 6px 8px;
+    border-radius: 5px; cursor: pointer;
+  }
+  .csv-ticket-opt:hover { background: var(--surface2); }
+  .csv-ticket-opt.loading, .csv-ticket-opt.empty { color: var(--muted); cursor: default; font-style: italic; }
+  .csv-ticket-opt.loading:hover, .csv-ticket-opt.empty:hover { background: transparent; }
+  .csv-ticket-opt-id { font-family: 'DM Mono', monospace; color: var(--accent); font-size: 11.5px; white-space: nowrap; }
+  .csv-ticket-opt-name { color: var(--text); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .csv-tag-cell.tag-disabled { opacity: .4; pointer-events: none; }
   .csv-task-cell { max-width: 180px; }
   .csv-task { font-size: 12px; color: var(--muted); display: inline-block;
     max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
@@ -2083,9 +2103,12 @@ function renderImportPreview() {
       <td><input type="checkbox" class="csv-inc" data-i="${i}" ${it.include ? 'checked' : ''} ${disabledChk} /></td>
       <td class="csv-time">${esc(fmtHM(it.startMs))}–${esc(fmtHM(it.endMs))}<br><span style="opacity:.6">${esc(fmtDur(it.endMs - it.startMs))}</span></td>
       <td><input class="csv-title-input" data-i="${i}" value="${esc(it.title)}" /></td>
-      <td><input class="csv-ticket-input${ticketBad ? ' invalid' : ''}" data-i="${i}" value="${esc(it.ticket)}" placeholder="CTK-1234" /></td>
+      <td><div class="csv-ticket-combo">
+        <input class="csv-ticket-input${ticketBad ? ' invalid' : ''}" data-i="${i}" value="${esc(it.ticket)}" placeholder="CTK-1234 or search" autocomplete="off" />
+        <ul class="csv-ticket-dd" data-i="${i}"></ul>
+      </div></td>
       <td class="csv-task-cell">${taskCellHtml(it)}</td>
-      <td class="csv-tag-cell">${renderTagDD('csv' + i, it.tag ? [it.tag] : [], 'csv')}</td>
+      <td class="csv-tag-cell${it.resolveStatus === 'found' ? '' : ' tag-disabled'}">${renderTagDD('csv' + i, it.tag ? [it.tag] : [], 'csv')}</td>
       <td><input type="checkbox" class="csv-bill" data-i="${i}" ${it.billable ? 'checked' : ''} /></td>
       <td>${badgeFor(it)}</td>
     </tr>`;
@@ -2124,35 +2147,145 @@ function wireImportPreview() {
     inp.addEventListener('input', () => { state.csv.items[+inp.dataset.i].title = inp.value; renderImportFoot(); });
   });
   body.querySelectorAll('.csv-ticket-input').forEach(inp => {
-    let t = null;
+    let resolveT = null, searchT = null;
+    const i = +inp.dataset.i;
+    const dd = body.querySelector('.csv-ticket-dd[data-i="' + i + '"]');
+
+    const applyResolve = (tk, res) => { state.ticketCache[tk] = res; applyTicketResolution(tk, res); };
+
     inp.addEventListener('input', () => {
-      const i = +inp.dataset.i;
       const it = state.csv.items[i];
-      it.ticket = inp.value.trim().toUpperCase();
-      it.badTicket = !/^[A-Z]+-\d+$/.test(it.ticket);
+      const raw = inp.value.trim();
+      const upper = raw.toUpperCase();
+      it.ticket = upper;
+      it.badTicket = !/^[A-Z]+-\d+$/.test(upper);
       it.taskName = '';
       it.resolveStatus = it.badTicket ? 'notfound' : 'pending';
       if (it.badTicket || it.resolveStatus === 'pending') it.include = false;
       recomputeAndRefreshBadges();
       updateImportRowTask(i);
-      // Debounced re-resolution of a well-formed ticket.
-      if (t) clearTimeout(t);
-      if (!it.badTicket) {
-        t = setTimeout(() => {
-          const tk = it.ticket.toUpperCase();
-          const apply = res => { state.ticketCache[tk] = res; applyTicketResolution(tk, res); };
-          if (state.ticketCache[tk]) { apply(state.ticketCache[tk]); return; }
+
+      if (resolveT) clearTimeout(resolveT);
+      if (searchT) clearTimeout(searchT);
+
+      // Looks like a complete CTK-1234 → resolve directly, no search dropdown.
+      if (/^[A-Z]+-\d+$/.test(upper)) {
+        closeTicketDD(dd);
+        resolveT = setTimeout(() => {
+          const tk = upper;
+          if (state.ticketCache[tk]) { applyResolve(tk, state.ticketCache[tk]); return; }
           google.script.run
-            .withSuccessHandler(apply)
-            .withFailureHandler(() => apply({ customId: tk, found: false }))
+            .withSuccessHandler(res => applyResolve(tk, res))
+            .withFailureHandler(() => applyResolve(tk, { customId: tk, found: false }))
             .resolveTicketForPreview(tk);
         }, 500);
+        return;
+      }
+
+      // Mirror the extension: only live-search on 4+ chars that aren't a CTK- pattern.
+      if (raw.length < 4 || upper.startsWith('CTK-')) { closeTicketDD(dd); return; }
+
+      showTicketDDLoading(dd);
+      searchT = setTimeout(() => {
+        const q = raw.toLowerCase();
+        google.script.run
+          .withSuccessHandler(tasks => {
+            if (inp.value.trim().toLowerCase() !== q) return; // stale
+            renderTicketDD(dd, i, tasks || []);
+          })
+          .withFailureHandler(() => renderTicketDD(dd, i, []))
+          .searchMyTasks(q);
+      }, 400);
+    });
+
+    inp.addEventListener('focus', () => {
+      // Re-open results if there's a pending text query already typed.
+      const raw = inp.value.trim();
+      if (raw.length >= 4 && !/^[A-Z]+-\d+$/.test(raw.toUpperCase()) && !raw.toUpperCase().startsWith('CTK-')) {
+        // leave as-is; user can retype to refresh
       }
     });
   });
   body.querySelectorAll('.csv-bill').forEach(cb => {
     cb.addEventListener('change', () => { state.csv.items[+cb.dataset.i].billable = cb.checked; });
   });
+}
+
+// ── Ticket search dropdown (per row) ─────────────────────────
+function closeTicketDD(dd) {
+  if (!dd) return;
+  dd.classList.remove('open');
+  dd.innerHTML = '';
+  dd.style.cssText = '';
+}
+
+function showTicketDDLoading(dd) {
+  if (!dd) return;
+  dd.innerHTML = '<li class="csv-ticket-opt loading">Searching…</li>';
+  positionTicketDD(dd);
+  dd.classList.add('open');
+}
+
+// Anchor the dropdown to the input using fixed positioning so it escapes the
+// preview table's overflow clipping (same technique as the tag menu).
+function positionTicketDD(dd) {
+  const combo = dd.closest('.csv-ticket-combo');
+  const inp = combo && combo.querySelector('.csv-ticket-input');
+  if (!inp) return;
+  const r = inp.getBoundingClientRect();
+  const maxH = 240;
+  const below = window.innerHeight - r.bottom;
+  const openUp = below < maxH && r.top > below;
+  dd.style.position = 'fixed';
+  dd.style.left = r.left + 'px';
+  dd.style.top = openUp ? 'auto' : (r.bottom + 3) + 'px';
+  dd.style.bottom = openUp ? (window.innerHeight - r.top + 3) + 'px' : 'auto';
+  dd.style.zIndex = '450';
+}
+
+function renderTicketDD(dd, i, tasks) {
+  if (!dd) return;
+  if (!tasks.length) {
+    dd.innerHTML = '<li class="csv-ticket-opt empty">No matches</li>';
+    positionTicketDD(dd);
+    dd.classList.add('open');
+    return;
+  }
+  dd.innerHTML = tasks.map(t =>
+    `<li class="csv-ticket-opt" data-id="${esc(t.id)}" data-i="${i}">
+      <span class="csv-ticket-opt-id">${esc(t.id)}</span>
+      <span class="csv-ticket-opt-name">${esc(t.name)}</span>
+    </li>`).join('');
+  positionTicketDD(dd);
+  dd.classList.add('open');
+}
+
+// Delegated click on a search result → set the ticket and resolve it.
+function selectTicketResult(i, id) {
+  const it = state.csv.items[i];
+  if (!it) return;
+  const tk = String(id).toUpperCase();
+  it.ticket = tk;
+  const inp = document.querySelector('#importBody .csv-ticket-input[data-i="' + i + '"]');
+  if (inp) inp.value = tk;
+  const dd = document.querySelector('#importBody .csv-ticket-dd[data-i="' + i + '"]');
+  closeTicketDD(dd);
+
+  it.badTicket = !/^[A-Z]+-\d+$/.test(tk);
+  it.taskName = '';
+  it.resolveStatus = it.badTicket ? 'notfound' : 'pending';
+  it.include = false;
+  recomputeAndRefreshBadges();
+  updateImportRowTask(i);
+
+  if (!it.badTicket) {
+    const apply = res => { state.ticketCache[tk] = res; applyTicketResolution(tk, res); };
+    if (state.ticketCache[tk]) { apply(state.ticketCache[tk]); return; }
+    google.script.run
+      .withSuccessHandler(apply)
+      .withFailureHandler(() => apply({ customId: tk, found: false }))
+      .resolveTicketForPreview(tk);
+  }
 }
 
 // The tag dropdown writes selection into data-current on the .tag-dd; pull it
@@ -2212,6 +2345,19 @@ function updateImportRowTask(i) {
   // Reflect not-found on the ticket input styling too.
   const tk = tr.querySelector('.csv-ticket-input');
   if (tk) tk.classList.toggle('invalid', it.badTicket || it.resolveStatus === 'notfound');
+  // Tag field is only usable once the ticket resolves to a real task.
+  const tagCell = tr.children[5]; // Tag column
+  if (tagCell) {
+    const disabled = it.resolveStatus !== 'found';
+    tagCell.classList.toggle('tag-disabled', disabled);
+    if (disabled) {
+      // Ensure any open menu is closed when disabling.
+      const menu = tagCell.querySelector('.tag-dd-menu.open');
+      if (menu) { menu.classList.remove('open'); menu.style.cssText = ''; }
+      const tog = tagCell.querySelector('.tag-dd-toggle.open');
+      if (tog) tog.classList.remove('open');
+    }
+  }
 }
 
 function updateImportRowBadge(i) {
@@ -2521,6 +2667,16 @@ document.addEventListener('click', function(e) {
   // Tag dropdown: select option
   const ddOpt = e.target.closest('.tag-dd-opt');
   if (ddOpt) { tagDDSelect(ddOpt.closest('.tag-dd'), ddOpt.dataset.tag); return; }
+
+  // Ticket search: select a result
+  const tkOpt = e.target.closest('.csv-ticket-opt');
+  if (tkOpt && tkOpt.dataset.id) { selectTicketResult(+tkOpt.dataset.i, tkOpt.dataset.id); return; }
+
+  // Close any open ticket search dropdown when clicking outside its combo
+  document.querySelectorAll('.csv-ticket-dd.open').forEach(dd => {
+    const combo = dd.closest('.csv-ticket-combo');
+    if (combo && !combo.contains(e.target)) closeTicketDD(dd);
+  });
 
   // Close any open tag menu when clicking elsewhere
   document.querySelectorAll('.tag-dd-menu.open').forEach(m => {
