@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.11.3
+// Version: 1.12.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -219,7 +219,8 @@ function assertDayInWindow_(viewer, dayString) {
 // Column A "Tag name" holds the canonical, valid tag names (case-insensitive).
 // Column B "Display Name" is ignored. Header row skipped. Used to hard-reject
 // unknown tags on CSV import.
-let _validTagNames = null;
+let _validTagNames = null;   // lc → canonical (column A whitelist)
+let _offeredTagNames = null; // canonical names that have a Display Name (col B)
 function getValidTagNames_() {
   if (_validTagNames) return _validTagNames;
   const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -228,14 +229,71 @@ function getValidTagNames_() {
 
   const rows = sheet.getDataRange().getValues();
   const set  = {};
+  const offered = {};
   rows.forEach(function(row, i) {
     const name = String(row[0] || '').trim();
     if (!name) return;
     if (i === 0 && name.toLowerCase() === 'tag name') return; // skip header
     set[name.toLowerCase()] = name; // map lc → canonical casing
+    const display = String(row[1] || '').trim();
+    if (display) offered[name.toLowerCase()] = name; // has a Display Name → offered in dropdown
   });
   _validTagNames = set;
+  _offeredTagNames = offered;
   return _validTagNames;
+}
+
+// Full accepted whitelist (column A), canonical casing, sorted.
+function getImportTagWhitelist() {
+  const set = getValidTagNames_();
+  return Object.keys(set).map(function(k) { return set[k]; })
+    .sort(function(a, b) { return a.localeCompare(b); });
+}
+
+// Tags OFFERED in the dropdown (column A rows that also have a Display Name).
+function getImportTagOptions() {
+  getValidTagNames_(); // populates _offeredTagNames
+  return Object.keys(_offeredTagNames).map(function(k) { return _offeredTagNames[k]; })
+    .sort(function(a, b) { return a.localeCompare(b); });
+}
+
+// ── Tag rules (Config spreadsheet, "TagRules" tab) ───────────
+//
+// Columns: A "Keyword" | B "Tag name". Case-insensitive substring match on the
+// entry description; first matching row (in sheet order) wins. Header skipped.
+// Rules are advisory (client-side pre-fill only); the resulting tag is still
+// whitelist-checked on import.
+let _tagRules = null;
+function getTagRules() {
+  if (_tagRules) return _tagRules;
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheet = ss.getSheetByName('TagRules');
+  if (!sheet) { _tagRules = []; return _tagRules; } // optional tab
+
+  const rows = sheet.getDataRange().getValues();
+  const out  = [];
+  rows.forEach(function(row, i) {
+    const kw  = String(row[0] || '').trim();
+    const tag = String(row[1] || '').trim();
+    if (!kw || !tag) return;
+    if (i === 0 && kw.toLowerCase() === 'keyword') return; // skip header
+    out.push({ keyword: kw, tag: tag }); // order preserved
+  });
+  _tagRules = out;
+  return _tagRules;
+}
+
+// ── Per-user, per-ticket remembered tag (PropertiesService) ──
+//
+// Map { "CTK-1234": "meetings/calls", ... } stored per Google account, like
+// favorites. Written only on successful CSV import (see importTimeEntries).
+function getTicketTagMemory() {
+  const raw = PropertiesService.getUserProperties().getProperty('ticketTagMemory');
+  return raw ? JSON.parse(raw) : {};
+}
+
+function setTicketTagMemory_(map) {
+  PropertiesService.getUserProperties().setProperty('ticketTagMemory', JSON.stringify(map || {}));
 }
 
 // ── Entry Point ───────────────────────────────────────────────
@@ -269,15 +327,6 @@ function getWorkspaceTags() {
   return (data.data || [])
     .map(function(t) { return t.name; })
     .filter(Boolean)
-    .sort(function(a, b) { return a.localeCompare(b); });
-}
-
-// Valid tag names for the CSV import preview (canonical casing, sorted).
-// Mirrors the server-side hard-reject whitelist in importTimeEntries.
-function getImportTagWhitelist() {
-  const set = getValidTagNames_(); // lc → canonical
-  return Object.keys(set)
-    .map(function(k) { return set[k]; })
     .sort(function(a, b) { return a.localeCompare(b); });
 }
 
@@ -475,6 +524,20 @@ function lookupTaskByCustomId(customId) {
   }
 }
 
+// Non-throwing resolver for the import preview. Returns
+// { customId, found, taskName? }. Used to show the task title next to the
+// ticket and to hard-block rows whose ticket can't be resolved.
+function resolveTicketForPreview(customId) {
+  const id = String(customId || '').trim().toUpperCase();
+  if (!/^[A-Z]+-\d+$/.test(id)) return { customId: id, found: false };
+  try {
+    const r = lookupTaskByCustomId(id);
+    return { customId: id, found: true, taskName: r.taskName };
+  } catch (e) {
+    return { customId: id, found: false };
+  }
+}
+
 // ── Split time entry ─────────────────────────────────────────
 //
 // Takes: { entryId, splitMs, newTaskId, newDescription, newBillable, newTags, userId }
@@ -597,7 +660,15 @@ function importTimeEntries(payload) {
 
   const validTags = getValidTagNames_(); // lc → canonical
   const rows = (payload && payload.rows) || [];
+
+  // Hard cap: refuse oversized imports outright.
+  if (rows.length > 50) {
+    throw new Error('Too many rows for one import (' + rows.length + '). The maximum is 50 per day.');
+  }
+
   const results = [];
+  const tagMemory = getTicketTagMemory(); // { ticketId: tagName }
+  let memoryChanged = false;
 
   rows.forEach(function(row) {
     const csvRow = row.csvRow;
@@ -645,11 +716,19 @@ function importTimeEntries(payload) {
       }
 
       clickupPost('/team/' + cfg.TEAM_ID + '/time_entries', body);
+
+      // Remember the tag used for this ticket (only on success, only if tagged).
+      if (canonicalTag) {
+        if (tagMemory[ticket] !== canonicalTag) { tagMemory[ticket] = canonicalTag; memoryChanged = true; }
+      }
+
       results.push({ csvRow: csvRow, ok: true, taskName: resolved.taskName });
     } catch (e) {
       results.push({ csvRow: csvRow, ok: false, error: e.message });
     }
   });
+
+  if (memoryChanged) setTicketTagMemory_(tagMemory);
 
   return { ok: true, assigneeId: assigneeId, results: results };
 }

@@ -73,8 +73,21 @@ Then create a second tab named **`Tags`** — the whitelist of tag names allowed
 | … | … |
 
 - Column **A (`Tag name`)** is the whitelist, matched case-insensitively. Only these tags may be used when importing time via CSV; a row with any other tag is blocked until fixed.
-- Column **B (`Display Name`)** is ignored by the app — it's just for your own reference.
+- Column **B (`Display Name`)** controls which tags appear in the CSV import **dropdown** — only tags with a non-empty Display Name are offered. Tags without one are still accepted if they arrive in a CSV (shown amber), but won't clutter the picker. The Display Name text itself is not shown or saved.
 - The header row (`Tag name` / `Display Name`) is skipped automatically.
+
+Optionally, add a third tab named **`TagRules`** to auto-suggest tags on import:
+
+| Keyword | Tag name |
+|---|---|
+| `1:1` | `meetings/calls` |
+| `meeting` | `meetings/calls` |
+| `standup` | `meetings/calls` |
+| … | … |
+
+- Column **A (`Keyword`)** is matched as a **case-insensitive substring** of the entry description. Column **B (`Tag name`)** is the tag to suggest (must be a valid `Tags` name).
+- **First matching row wins**, in sheet order — put your most specific keywords first.
+- Suggestions only fill a row whose CSV `tag` column is empty; you can still change them in the preview. The tab is optional.
 
 **Access model:**
 - Emails in `ADMIN_EMAILS` see **all** developers and can edit any entry.
@@ -180,10 +193,11 @@ Open a **day** in your own week (click a day cell), then click **⬆ Import CSV*
 | `tag` | — | Must be a name from the `Tags` sheet, or the row is blocked |
 
 **How it works:**
-- Only rows whose date matches the open day are shown; other days are ignored, so one weekly export can be imported one day at a time.
+- Only rows whose date matches the open day are shown; other days are ignored, so one weekly export can be imported one day at a time. Max **50 rows** per day.
 - A **preview** lists the matched rows. Title, ticket, tag, and billable are editable; times are not (fix those in the CSV).
-- Rows that **overlap** an existing ClickUp entry (same task = "existing", different task = "conflict") or **overlap another row** in the file ("csv overlap") are unchecked by default — re-check to import anyway.
-- Rows with an **invalid ticket** or a **tag not in the whitelist** are blocked until corrected.
+- Each ticket resolves against ClickUp and shows its **task name** in the Task column, as a check that you picked the right ticket. A ticket that can't be resolved shows **not found** and is blocked.
+- **Tags are auto-suggested** for rows with an empty tag: first by keyword rules (`TagRules` tab), then by the last tag you imported for that same ticket. Suggestions are pre-fills you can change.
+- Rows that **overlap** an existing ClickUp entry or another row in the file, have an **unresolved ticket**, or use a **tag not in the whitelist** are blocked and can't be imported (this prevents double-booking the same block of time).
 - Import runs per row: valid rows import even if others fail, and each row shows an **imported** / **failed** result.
 
 Always include the timezone offset in your timestamps so entries land on the right day and time.

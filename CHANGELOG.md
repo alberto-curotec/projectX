@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.12.0] — 2026-07-10
+
+### Added
+- **Task titles in the import preview.** Each row's ticket resolves against ClickUp (lazily, cached per ticket) and shows its task name in a new **Task** column — a visual check that the ticket is correct. Unresolvable tickets show "not found".
+- **Tag auto-suggest.** Rows with an empty tag are pre-filled: first by keyword rules, then by the last tag imported for that ticket. Both are editable in the preview.
+  - New optional **`TagRules`** tab (`Keyword | Tag name`): case-insensitive substring match on the description, first matching row (sheet order) wins.
+  - **Per-ticket tag memory**, stored per user via PropertiesService (like favorites), written only on successful import — the tag a row imports with becomes that ticket's remembered suggestion.
+- **Dropdown filtering by Display Name.** The import tag dropdown now offers only `Tags` rows that have a Display Name (column B). Tags without one are still accepted from a CSV (shown amber) but don't clutter the picker.
+- **50-row cap** per day's import (client pre-check + server enforcement), rejected with a clear message.
+
+### Changed
+- **Overlaps are now hard-blocked.** A row overlapping an existing ClickUp entry, or another row in the file, can no longer be re-checked and imported — its checkbox is disabled. This prevents double-booking the same block of time across tasks. (Reverses the earlier "unchecked but re-checkable" behavior.)
+- **Unresolvable tickets are hard-blocked.** A well-formed but nonexistent `CTK-XXXXX` (which previously only failed at import time) is now blocked in the preview, with the ticket field flagged red.
+- Editing a ticket in the preview re-resolves it and re-runs overlap detection, but does **not** backfill a tag (auto-suggest is computed once when the preview opens).
+
+### Backend (Code.gs)
+- `Tags` reader now tracks Display Name; new `getImportTagOptions` (offered tags) alongside `getImportTagWhitelist` (full accepted list).
+- New `getTagRules` (`TagRules` tab), `getTicketTagMemory` / `setTicketTagMemory_` (PropertiesService), and `resolveTicketForPreview` (non-throwing resolver for the preview).
+- `importTimeEntries` enforces the 50-row cap and writes per-ticket tag memory on success.
+
+### Frontend (Index.html)
+- Preview loads whitelist, offered tags, keyword rules, and tag memory together; auto-suggests tags; resolves tickets async with pending/found/not-found states; centralizes block logic in `rowBlocked`.
+- Layout: added Task column; ticket input narrowed to 90px; task cell width-capped with ellipsis.
+
+### Notes
+- The diagnostic parse toast ("Parsed N rows, M on …") from 1.11.3 is retained by request.
+
+---
+
 ## [1.11.3] — 2026-07-10
 
 ### Fixed

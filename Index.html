@@ -817,8 +817,13 @@
     border-radius: 5px; padding: 4px 6px; font-size: 12.5px; width: 100%;
     font-family: inherit;
   }
-  .csv-ticket-input { font-family: 'DM Mono', monospace; width: 110px; }
+  .csv-ticket-input { font-family: 'DM Mono', monospace; width: 90px; }
   .csv-ticket-input.invalid { border-color: var(--red); }
+  .csv-task-cell { max-width: 180px; }
+  .csv-task { font-size: 12px; color: var(--muted); display: inline-block;
+    max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+  .csv-task.pending { opacity: .5; font-style: italic; }
+  .csv-task.notfound { color: var(--red); }
   .csv-badge {
     display: inline-block; font-size: 10px; font-family: 'DM Mono', monospace;
     padding: 1px 6px; border-radius: 4px; white-space: nowrap; margin-left: 4px;
@@ -952,6 +957,11 @@ const state = {
   viewer:        null,             // { isAdmin, matchedMemberId, tzOffset }
   tzOffsetMin:   -180,             // configured offset in minutes (default -03:00)
   csv:           null,             // active import session (see openImportModal)
+  importTags:    null,             // full accepted whitelist (column A)
+  offeredTags:   null,             // tags offered in dropdown (have Display Name)
+  tagRules:      null,             // [{ keyword, tag }] in sheet order
+  ticketTagMemory: null,           // { "CTK-1234": "tagname" } remembered on import
+  ticketCache:   {},               // { "CTK-1234": { found, taskName } } preview resolves
 };
 
 // ── Boot ───────────────────────────────────────────────────────
@@ -1797,23 +1807,43 @@ document.getElementById('csvFileInput').addEventListener('change', async functio
 
     // Ensure both tag lists are loaded before rendering the preview.
     ensureTags();
-    ensureImportTags(() => openImportModalPreview(dayRows, dayString));
+    ensureImportData(() => openImportModalPreview(dayRows, dayString));
   } catch (err) {
     openImportModalError('CSV error: ' + err.message, dayString);
   }
 });
 
 // Import whitelist (canonical valid tag names) — cached for the session.
-function ensureImportTags(done) {
-  if (state.importTags) { done(); return; }
+// Load everything the preview needs: full whitelist, offered (Display-Name)
+// tags, keyword rules, and this user's remembered per-ticket tags.
+function ensureImportData(done) {
+  if (state.importTags && state.offeredTags && state.tagRules && state.ticketTagMemory) { done(); return; }
+  let pending = 4;
+  const step = () => { if (--pending === 0) done(); };
+
   google.script.run
-    .withSuccessHandler(list => { state.importTags = list || []; done(); })
+    .withSuccessHandler(list => { state.importTags = list || []; step(); })
     .withFailureHandler(err => {
       state.importTags = [];
       showToast('Tag list error: ' + (err && err.message ? err.message : 'could not load Tags tab'), true);
-      done();
+      step();
     })
     .getImportTagWhitelist();
+
+  google.script.run
+    .withSuccessHandler(list => { state.offeredTags = list || []; step(); })
+    .withFailureHandler(() => { state.offeredTags = []; step(); })
+    .getImportTagOptions();
+
+  google.script.run
+    .withSuccessHandler(rules => { state.tagRules = rules || []; step(); })
+    .withFailureHandler(() => { state.tagRules = []; step(); })
+    .getTagRules();
+
+  google.script.run
+    .withSuccessHandler(map => { state.ticketTagMemory = map || {}; step(); })
+    .withFailureHandler(() => { state.ticketTagMemory = {}; step(); })
+    .getTicketTagMemory();
 }
 
 function openImportModalError(msg, dayString) {
@@ -1840,9 +1870,34 @@ function tagIsValid(tag) {
 function overlaps(aStart, aEnd, bStart, bEnd) { return aStart < bEnd && aEnd > bStart; }
 
 // Build preview state, compute statuses, render.
+// Keyword rule + memory suggestion for a row (only when CSV tag is empty).
+// Precedence: explicit CSV tag > keyword rule (first substring match, sheet
+// order) > remembered tag for this ticket. Suggestions must be valid; if not,
+// they're skipped.
+function suggestTag(title, ticket) {
+  const rules = state.tagRules || [];
+  const desc = String(title || '').toLowerCase();
+  for (let i = 0; i < rules.length; i++) {
+    if (desc.indexOf(rules[i].keyword.toLowerCase()) !== -1) {
+      // First keyword match wins. If its tag is valid, use it; otherwise skip
+      // the suggestion and fall through to per-ticket memory.
+      if (tagIsValid(rules[i].tag)) return rules[i].tag;
+      break;
+    }
+  }
+  const mem = state.ticketTagMemory || {};
+  const remembered = mem[String(ticket || '').toUpperCase()];
+  if (remembered && tagIsValid(remembered)) return remembered;
+  return '';
+}
+
 function openImportModalPreview(dayRows, dayString) {
   if (!dayRows.length) {
     openImportModalError('No entries in this file for ' + dayString + '.', dayString);
+    return;
+  }
+  if (dayRows.length > 50) {
+    openImportModalError('Too many rows for one day (' + dayRows.length + '). The maximum is 50.', dayString);
     return;
   }
 
@@ -1850,25 +1905,96 @@ function openImportModalPreview(dayRows, dayString) {
   const existing = (state.weekData && state.weekData.entries || [])
     .filter(e => dayStringForMs(e.start) === dayString);
 
-  const items = dayRows.map(r => ({
-    csvRow: r.csvRow,
-    title:  r.title,
-    ticket: r.ticket,
-    tag:    r.tag,
-    billable: r.billable,
-    startMs: r.startMs,
-    endMs:  r.endMs,
-    include: true,
-    result: null,   // filled after import
-  }));
+  const items = dayRows.map(r => {
+    const tag = r.tag && r.tag.trim() ? r.tag.trim() : suggestTag(r.title, r.ticket);
+    return {
+      csvRow: r.csvRow,
+      title:  r.title,
+      ticket: r.ticket,
+      tag:    tag,
+      billable: r.billable,
+      startMs: r.startMs,
+      endMs:  r.endMs,
+      include: true,
+      result: null,          // filled after import
+      resolveStatus: 'pending', // 'pending' | 'found' | 'notfound'
+      taskName: '',
+    };
+  });
 
   computeStatuses(items, existing);
   state.csv = { dayString, items, existing };
   renderImportPreview();
+  resolveAllTickets(); // async; fills task names + blocks not-found rows
+}
+
+// Resolve each distinct, well-formed ticket once (cached), updating rows as
+// results arrive. Rows with a malformed ticket are marked notfound immediately.
+function resolveAllTickets() {
+  if (!state.csv) return;
+  const items = state.csv.items;
+  const wellFormed = t => /^[A-Z]+-\d+$/.test(t || '');
+
+  // Mark malformed immediately.
+  items.forEach((it, i) => {
+    if (!wellFormed(it.ticket)) {
+      it.resolveStatus = 'notfound';
+      updateImportRowBadge(i); updateImportRowClass(i);
+    }
+  });
+
+  const distinct = [];
+  items.forEach(it => {
+    if (wellFormed(it.ticket) && distinct.indexOf(it.ticket.toUpperCase()) === -1) {
+      distinct.push(it.ticket.toUpperCase());
+    }
+  });
+
+  distinct.forEach(tk => {
+    if (state.ticketCache[tk]) { applyTicketResolution(tk, state.ticketCache[tk]); return; }
+    google.script.run
+      .withSuccessHandler(res => {
+        state.ticketCache[tk] = res;
+        applyTicketResolution(tk, res);
+      })
+      .withFailureHandler(() => {
+        const res = { customId: tk, found: false };
+        state.ticketCache[tk] = res;
+        applyTicketResolution(tk, res);
+      })
+      .resolveTicketForPreview(tk);
+  });
+
+  renderImportFoot(); // reflect that pending rows aren't yet importable
+}
+
+function applyTicketResolution(ticketUpper, res) {
+  if (!state.csv) return;
+  state.csv.items.forEach((it, i) => {
+    if ((it.ticket || '').toUpperCase() !== ticketUpper) return;
+    it.resolveStatus = res.found ? 'found' : 'notfound';
+    it.taskName = res.found ? (res.taskName || '') : '';
+    if (!res.found) it.include = false;
+    updateImportRowTask(i);
+    updateImportRowBadge(i);
+    updateImportRowClass(i);
+  });
+  renderImportFoot();
 }
 
 // Assigns .status ('clean'|'existing'|'conflict'|'csvoverlap'), .badtag, .badTicket
 // and default .include per the extension's rules.
+// A row is blocked (checkbox disabled, never importable) if its ticket is
+// bad/unresolved/pending, its tag is invalid, or it overlaps an existing entry
+// or another row in the file.
+function rowBlocked(it) {
+  if (it.badtag) return true;
+  if (it.badTicket) return true;
+  if (it.resolveStatus === 'notfound' || it.resolveStatus === 'pending') return true;
+  if (it.status === 'existing' || it.status === 'conflict' || it.status === 'csvoverlap') return true;
+  return false;
+}
+
 function computeStatuses(items, existing) {
   items.forEach((it, idx) => {
     it.badtag = !tagIsValid(it.tag);
@@ -1891,8 +2017,8 @@ function computeStatuses(items, existing) {
       }
     }
     it.status = status;
-    // Default include: clean & valid → in; overlaps / bad tag / bad ticket → out.
-    it.include = (status === 'clean') && !it.badtag && !it.badTicket;
+    // Overlaps, bad tag, bad/unresolved ticket → hard-blocked (never included).
+    it.include = !rowBlocked(it);
   });
 }
 
@@ -1915,12 +2041,20 @@ function badgeFor(it) {
       ? '<span class="csv-badge ok">imported</span>'
       : '<span class="csv-badge failed" title="' + esc(it.result.error || '') + '">failed</span>';
   }
-  if (it.badTicket) return '<span class="csv-badge badtag">bad ticket</span>';
-  if (it.badtag)    return '<span class="csv-badge badtag">bad tag</span>';
+  if (it.badTicket)               return '<span class="csv-badge badtag">bad ticket</span>';
+  if (it.resolveStatus === 'notfound') return '<span class="csv-badge badtag">not found</span>';
+  if (it.badtag)                  return '<span class="csv-badge badtag">bad tag</span>';
   if (it.status === 'existing')   return '<span class="csv-badge existing">existing</span>';
   if (it.status === 'conflict')   return '<span class="csv-badge conflict">conflict</span>';
   if (it.status === 'csvoverlap') return '<span class="csv-badge csvoverlap">csv overlap</span>';
   return '';
+}
+
+// Task-name cell content by resolution state.
+function taskCellHtml(it) {
+  if (it.resolveStatus === 'pending') return '<span class="csv-task pending">resolving…</span>';
+  if (it.resolveStatus === 'notfound') return '<span class="csv-task notfound">not found</span>';
+  return '<span class="csv-task" title="' + esc(it.taskName || '') + '">' + esc(it.taskName || '') + '</span>';
 }
 
 function renderImportPreview() {
@@ -1929,30 +2063,31 @@ function renderImportPreview() {
 
   let rowsHtml = '';
   items.forEach((it, i) => {
-    const blocked = it.badtag || it.badTicket;
+    const blocked = rowBlocked(it);
     const cls = 'csv-row' + (blocked ? ' blocked' : (it.include ? '' : ' excluded'));
     const disabledChk = blocked ? 'disabled' : '';
+    const ticketBad = it.badTicket || it.resolveStatus === 'notfound';
     rowsHtml += `<tr class="${cls}" data-i="${i}">
       <td><input type="checkbox" class="csv-inc" data-i="${i}" ${it.include ? 'checked' : ''} ${disabledChk} /></td>
       <td class="csv-time">${esc(fmtHM(it.startMs))}–${esc(fmtHM(it.endMs))}<br><span style="opacity:.6">${esc(fmtDur(it.endMs - it.startMs))}</span></td>
       <td><input class="csv-title-input" data-i="${i}" value="${esc(it.title)}" /></td>
-      <td><input class="csv-ticket-input${it.badTicket ? ' invalid' : ''}" data-i="${i}" value="${esc(it.ticket)}" placeholder="CTK-1234" /></td>
+      <td><input class="csv-ticket-input${ticketBad ? ' invalid' : ''}" data-i="${i}" value="${esc(it.ticket)}" placeholder="CTK-1234" /></td>
+      <td class="csv-task-cell">${taskCellHtml(it)}</td>
       <td class="csv-tag-cell">${renderTagDD('csv' + i, it.tag ? [it.tag] : [], 'csv')}</td>
       <td><input type="checkbox" class="csv-bill" data-i="${i}" ${it.billable ? 'checked' : ''} /></td>
       <td>${badgeFor(it)}</td>
     </tr>`;
   });
 
-  const w = importWindow();
   document.getElementById('importBody').innerHTML =
     `<div class="import-hint" style="margin-bottom:12px">
-      Rows for <code>${esc(dayString)}</code> only. Overlapping rows and rows with an
-      invalid ticket or a tag not in the allowed list are unchecked. Bad ticket / bad tag
-      rows must be fixed before they can be imported. Entries import to <strong>your own</strong> timesheet.
+      Rows for <code>${esc(dayString)}</code> only. Rows that overlap an existing entry or
+      another row, have an unresolved ticket, or use a tag not in the allowed list are
+      blocked and can't be imported. Entries import to <strong>your own</strong> timesheet.
     </div>
     <table class="csv-table">
       <thead><tr>
-        <th></th><th>Time</th><th>Title (→ description)</th><th>Ticket</th><th>Tag</th><th>Bill</th><th>Status</th>
+        <th></th><th>Time</th><th>Title (→ description)</th><th>Ticket</th><th>Task</th><th>Tag</th><th>Bill</th><th>Status</th>
       </tr></thead>
       <tbody>${rowsHtml}</tbody>
     </table>`;
@@ -1977,13 +2112,30 @@ function wireImportPreview() {
     inp.addEventListener('input', () => { state.csv.items[+inp.dataset.i].title = inp.value; renderImportFoot(); });
   });
   body.querySelectorAll('.csv-ticket-input').forEach(inp => {
+    let t = null;
     inp.addEventListener('input', () => {
-      const it = state.csv.items[+inp.dataset.i];
+      const i = +inp.dataset.i;
+      const it = state.csv.items[i];
       it.ticket = inp.value.trim().toUpperCase();
       it.badTicket = !/^[A-Z]+-\d+$/.test(it.ticket);
-      inp.classList.toggle('invalid', it.badTicket);
-      if (it.badTicket) { it.include = false; }
+      it.taskName = '';
+      it.resolveStatus = it.badTicket ? 'notfound' : 'pending';
+      if (it.badTicket || it.resolveStatus === 'pending') it.include = false;
       recomputeAndRefreshBadges();
+      updateImportRowTask(i);
+      // Debounced re-resolution of a well-formed ticket.
+      if (t) clearTimeout(t);
+      if (!it.badTicket) {
+        t = setTimeout(() => {
+          const tk = it.ticket.toUpperCase();
+          const apply = res => { state.ticketCache[tk] = res; applyTicketResolution(tk, res); };
+          if (state.ticketCache[tk]) { apply(state.ticketCache[tk]); return; }
+          google.script.run
+            .withSuccessHandler(apply)
+            .withFailureHandler(() => apply({ customId: tk, found: false }))
+            .resolveTicketForPreview(tk);
+        }, 500);
+      }
     });
   });
   body.querySelectorAll('.csv-bill').forEach(cb => {
@@ -2008,39 +2160,69 @@ function syncImportTagsFromDOM() {
 
 function recomputeAndRefreshBadges() {
   const { items, existing } = state.csv;
-  // Preserve manual include choices for clean rows, but re-block bad ones.
+
   items.forEach((it, idx) => {
     it.badtag = !tagIsValid(it.tag);
     it.badTicket = !/^[A-Z]+-\d+$/.test(it.ticket || '');
-    if (it.badtag || it.badTicket) it.include = false;
+
+    // Recompute overlap status (ticket edits change same-task detection).
+    let status = 'clean';
+    for (const e of existing) {
+      const sameTask = it.ticket && e.customId &&
+        it.ticket.toUpperCase() === String(e.customId).toUpperCase();
+      const ov = overlaps(it.startMs, it.endMs, e.start, e.end);
+      if (sameTask && ov) { status = 'existing'; break; }
+      if (!sameTask && ov && status !== 'existing') status = 'conflict';
+    }
+    if (status === 'clean') {
+      for (let j = 0; j < items.length; j++) {
+        if (j === idx) continue;
+        if (overlaps(it.startMs, it.endMs, items[j].startMs, items[j].endMs)) { status = 'csvoverlap'; break; }
+      }
+    }
+    it.status = status;
+
+    // Blocked rows can never be included; unblocked rows keep the user's choice.
+    if (rowBlocked(it)) it.include = false;
   });
-  // Re-render badges + row classes without rebuilding inputs.
+
   items.forEach((it, i) => updateImportRowBadge(i));
   items.forEach((it, i) => updateImportRowClass(i));
   renderImportFoot();
 }
 
+function updateImportRowTask(i) {
+  const tr = document.querySelector('#importBody tr[data-i="' + i + '"]');
+  if (!tr) return;
+  const it = state.csv.items[i];
+  const cell = tr.children[4]; // Task column
+  if (cell) cell.innerHTML = taskCellHtml(it);
+  // Reflect not-found on the ticket input styling too.
+  const tk = tr.querySelector('.csv-ticket-input');
+  if (tk) tk.classList.toggle('invalid', it.badTicket || it.resolveStatus === 'notfound');
+}
+
 function updateImportRowBadge(i) {
   const tr = document.querySelector('#importBody tr[data-i="' + i + '"]');
   if (!tr) return;
-  const cell = tr.children[6];
-  if (cell) cell.innerHTML = badgeFor(state.csv.items[i]);
-  const chk = tr.querySelector('.csv-inc');
   const it = state.csv.items[i];
-  if (chk) { chk.disabled = it.badtag || it.badTicket; chk.checked = it.include; }
+  const cell = tr.children[7]; // Status column (shifted by the new Task column)
+  if (cell) cell.innerHTML = badgeFor(it);
+  const chk = tr.querySelector('.csv-inc');
+  if (chk) { chk.disabled = rowBlocked(it); chk.checked = it.include; }
 }
 
 function updateImportRowClass(i) {
   const tr = document.querySelector('#importBody tr[data-i="' + i + '"]');
   if (!tr) return;
   const it = state.csv.items[i];
-  const blocked = it.badtag || it.badTicket;
+  const blocked = rowBlocked(it);
   tr.className = 'csv-row' + (blocked ? ' blocked' : (it.include ? '' : ' excluded'));
 }
 
 function renderImportFoot() {
   const items = state.csv ? state.csv.items : [];
-  const selected = items.filter(it => it.include && !it.badtag && !it.badTicket);
+  const selected = items.filter(it => it.include && !rowBlocked(it));
   const n = selected.length;
   const foot = document.getElementById('importFoot');
   const done = items.some(it => it.result);
@@ -2054,7 +2236,7 @@ function renderImportFoot() {
 
 function runImport() {
   const { dayString, items } = state.csv;
-  const toImport = items.filter(it => it.include && !it.badtag && !it.badTicket);
+  const toImport = items.filter(it => it.include && !rowBlocked(it));
   if (!toImport.length) return;
 
   const btn = document.getElementById('btnDoImport');
@@ -2073,6 +2255,14 @@ function runImport() {
       const byRow = {};
       (resp.results || []).forEach(r => { byRow[r.csvRow] = r; });
       items.forEach(it => { if (byRow[it.csvRow]) it.result = byRow[it.csvRow]; });
+      // Mirror the server's memory write locally: successful tagged rows update
+      // the per-ticket remembered tag for the rest of this session.
+      state.ticketTagMemory = state.ticketTagMemory || {};
+      items.forEach(it => {
+        if (it.result && it.result.ok && it.tag) {
+          state.ticketTagMemory[(it.ticket || '').toUpperCase()] = it.tag;
+        }
+      });
       const ok = (resp.results || []).filter(r => r.ok).length;
       const fail = (resp.results || []).length - ok;
       showToast('Imported ' + ok + (fail ? ', ' + fail + ' failed' : '') + '.', fail > 0);
@@ -2124,7 +2314,7 @@ function ensureTags() {
 // sheet); everything else → live workspace time-entry tags. Returns null if
 // the relevant list hasn't loaded yet (preserves the "Loading tags…" state).
 function tagSourceList(source) {
-  if (source === 'csv') return state.importTags || null;
+  if (source === 'csv') return state.offeredTags || null;
   return state.workspaceTags;
 }
 
