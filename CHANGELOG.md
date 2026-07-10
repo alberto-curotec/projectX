@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.12.6] — 2026-07-10
+
+### Fixed
+- **"No time entries for this week." always showed.** The empty-state element was left permanently visible after 1.12.5 (the app has no generic `.hidden` rule, and it was no longer toggled). Removed the element entirely — the always-rendered zero row already conveys an empty week.
+
+---
+
 ## [1.12.5] — 2026-07-10
 
 ### Fixed

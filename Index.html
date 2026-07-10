@@ -906,10 +906,6 @@
             <thead id="tableHead"></thead>
             <tbody id="tableBody"></tbody>
           </table>
-          <div id="emptyEntries" class="empty-state hidden">
-            <div class="icon">📭</div>
-            <p>No time entries for this week.</p>
-          </div>
         </div>
       </div>
       <div id="panel">
@@ -1221,8 +1217,6 @@ function renderTimeScreen() {
   // to import time into a week that has none yet.
   const body   = document.getElementById('tableBody');
   const byDay  = data.byDay;
-  const empty  = document.getElementById('emptyEntries');
-  empty.classList.add('hidden');
 
   let row = '<tr>';
   DAY_KEYS.forEach((key, idx) => {
