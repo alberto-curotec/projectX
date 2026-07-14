@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.13.4] — 2026-07-14
+
+### Changed
+- **Ticket search is now cached for speed.** Search was correct but slow — deep matches meant paging ~20 ClickUp calls (10–20s) on every keystroke-search. The workspace task list is now scanned once and cached per user (~6 hours, chunked across cache keys to fit size limits); every subsequent search filters the cache in-memory and returns near-instantly. Only the first search in a session (or after a refresh) pays the scan cost.
+- Added a **↻ refresh** control in the search dropdown to rebuild the cached task list on demand (e.g. after creating a new ticket). The dropdown header shows whether results came from cache or a fresh scan, plus the match count.
+
+### Notes
+- Admin search diagnostics now report cache vs. scan, index size, and match count.
+
+---
+
 ## [1.13.3] — 2026-07-14
 
 ### Changed

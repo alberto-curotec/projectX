@@ -844,6 +844,17 @@
   .csv-ticket-opt:hover { background: var(--surface2); }
   .csv-ticket-opt.loading, .csv-ticket-opt.empty { color: var(--muted); cursor: default; font-style: italic; }
   .csv-ticket-opt.loading:hover, .csv-ticket-opt.empty:hover { background: transparent; }
+  .csv-ticket-refresh {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 8px 6px; margin-bottom: 2px; border-bottom: 1px solid var(--border);
+    font-size: 10.5px; color: var(--muted); font-family: 'DM Mono', monospace;
+  }
+  .csv-ticket-refresh-btn {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+    border-radius: 4px; padding: 2px 7px; font-size: 10.5px; cursor: pointer;
+    font-family: 'DM Mono', monospace;
+  }
+  .csv-ticket-refresh-btn:hover { color: var(--accent); border-color: var(--accent); }
   .csv-ticket-opt-id { font-family: 'DM Mono', monospace; color: var(--accent); font-size: 11.5px; white-space: nowrap; }
   .csv-ticket-opt-name { color: var(--text); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .csv-tag-cell.tag-disabled { opacity: .4; pointer-events: none; }
@@ -2213,11 +2224,11 @@ function wireImportPreview() {
             if (d.isAdmin) {
               const msg = d.error
                 ? ('Search ERROR: ' + d.error)
-                : ('pages ' + d.pagesFetched + ', scanned ' + d.tasksScanned +
-                   ', subtasks ' + d.subtasksSeen + ', matched ' + d.matched);
+                : ((d.fromCache ? 'cache' : 'scan') + ' · index ' + d.indexSize +
+                   ' · matched ' + d.matched + (d.fromCache ? '' : ' · pages ' + d.pagesFetched));
               showToast(msg, !!d.error);
             }
-            renderTicketDD(dd, i, results);
+            renderTicketDD(dd, i, results, d.fromCache);
           })
           .withFailureHandler(err => {
             showToast('Search failed: ' + (err && err.message ? err.message : 'unknown'), true);
@@ -2279,15 +2290,18 @@ function positionTicketDD(dd) {
   dd.style.zIndex = '600';
 }
 
-function renderTicketDD(dd, i, tasks) {
+function renderTicketDD(dd, i, tasks, fromCache) {
   if (!dd) return;
+  var header = '<li class="csv-ticket-refresh" data-i="' + i + '">' +
+    '<span>' + (fromCache ? 'cached' : 'fresh') + ' · ' + tasks.length + ' match' + (tasks.length === 1 ? '' : 'es') + '</span>' +
+    '<button class="csv-ticket-refresh-btn" data-i="' + i + '" title="Rebuild the task list from ClickUp">↻ refresh</button></li>';
   if (!tasks.length) {
-    dd.innerHTML = '<li class="csv-ticket-opt empty">No matches</li>';
+    dd.innerHTML = header + '<li class="csv-ticket-opt empty">No matches</li>';
     positionTicketDD(dd);
     dd.classList.add('open');
     return;
   }
-  dd.innerHTML = tasks.map(t =>
+  dd.innerHTML = header + tasks.map(t =>
     `<li class="csv-ticket-opt" data-id="${esc(t.id)}" data-i="${i}">
       <span class="csv-ticket-opt-id">${esc(t.id)}</span>
       <span class="csv-ticket-opt-name">${esc(t.name)}</span>
@@ -2722,6 +2736,32 @@ document.addEventListener('click', function(e) {
     const menu = ddOpt.closest('.tag-dd-menu');
     const owningDd = (menu && menu._dd) || ddOpt.closest('.tag-dd');
     if (owningDd) tagDDSelect(owningDd, ddOpt.dataset.tag);
+    return;
+  }
+
+  // Ticket search: refresh the cached index, then re-run the row's search
+  const tkRefresh = e.target.closest('.csv-ticket-refresh-btn');
+  if (tkRefresh) {
+    e.preventDefault();
+    const i = +tkRefresh.dataset.i;
+    const dd = document.querySelector('.csv-ticket-dd[data-i="' + i + '"]');
+    const inp = document.querySelector('#importBody .csv-ticket-input[data-i="' + i + '"]');
+    if (dd) showTicketDDLoading(dd);
+    google.script.run
+      .withSuccessHandler(res => {
+        if (res && res.error) showToast('Refresh error: ' + res.error, true);
+        else showToast('Task list refreshed (' + (res ? res.indexSize : 0) + ' tasks).', false);
+        // Re-run the search with the freshly built cache.
+        const q = inp ? inp.value.trim().toLowerCase() : '';
+        if (q.length >= 4) {
+          google.script.run
+            .withSuccessHandler(r2 => renderTicketDD(dd, i, (r2 && r2.results) || [], (r2 && r2.diag && r2.diag.fromCache)))
+            .withFailureHandler(() => renderTicketDD(dd, i, [], true))
+            .searchTasksDiag(q);
+        } else if (dd) { closeTicketDD(dd); }
+      })
+      .withFailureHandler(err => showToast('Refresh failed: ' + (err && err.message ? err.message : 'unknown'), true))
+      .refreshTaskIndex();
     return;
   }
 

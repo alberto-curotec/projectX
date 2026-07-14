@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.13.3
+// Version: 1.13.4
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -548,81 +548,154 @@ function searchTasks(query) {
   return searchTasksDiag(query).results;
 }
 
-// DIAGNOSTIC build — returns { results, diag } so the client can surface what
-// actually happened. Never throws; captures the real error instead of the
-// silent catch that was masking the cause.
-function searchTasksDiag(query) {
-  const diag = {
+// ── Cached workspace task index (per user, ~6h) ──────────────
+//
+// The v2 API has no name-search endpoint, so we scan Get Filtered Team Tasks
+// once and cache a lightweight [{id,name}] index. Subsequent searches filter
+// the cache in-memory (one fast call, no paging). Cached per user because
+// visible tasks depend on access. CacheService caps ~100KB/key, so the index
+// is JSON-chunked across numbered keys.
+
+var TASK_INDEX_TTL = 21600;      // 6 hours
+var TASK_INDEX_CHUNK = 80000;    // ~80KB per chunk, under the 100KB cap
+
+function taskIndexCacheKeyBase_() {
+  var email = '';
+  try { email = (Session.getActiveUser().getEmail() || '').toLowerCase(); } catch (e) {}
+  return 'taskIndex:' + (email || 'anon');
+}
+
+function readTaskIndex_() {
+  var cache = CacheService.getUserCache();
+  var base = taskIndexCacheKeyBase_();
+  var meta = cache.get(base + ':meta');
+  if (!meta) return null;
+  var n = Number(meta) || 0;
+  if (!n) return null;
+  var keys = [];
+  for (var i = 0; i < n; i++) keys.push(base + ':' + i);
+  var parts = cache.getAll(keys);
+  var json = '';
+  for (var j = 0; j < n; j++) {
+    var piece = parts[base + ':' + j];
+    if (piece == null) return null; // a chunk expired → treat as miss
+    json += piece;
+  }
+  try { return JSON.parse(json); } catch (e) { return null; }
+}
+
+function writeTaskIndex_(list) {
+  var cache = CacheService.getUserCache();
+  var base = taskIndexCacheKeyBase_();
+  var json = JSON.stringify(list);
+  var chunks = [];
+  for (var i = 0; i < json.length; i += TASK_INDEX_CHUNK) {
+    chunks.push(json.slice(i, i + TASK_INDEX_CHUNK));
+  }
+  var toPut = {};
+  for (var k = 0; k < chunks.length; k++) toPut[base + ':' + k] = chunks[k];
+  toPut[base + ':meta'] = String(chunks.length);
+  cache.putAll(toPut, TASK_INDEX_TTL);
+}
+
+// Build the index by paging open tasks once. Returns [{id, name, sub}].
+function buildTaskIndex_(diag) {
+  var cfg = getConfig();
+  var MAX_PAGES = 30;
+  var list = [];
+  for (var page = 0; page < MAX_PAGES; page++) {
+    var url = '/team/' + cfg.TEAM_ID + '/task' +
+              '?page=' + page +
+              '&include_closed=false' +
+              '&subtasks=true' +
+              '&order_by=updated' +
+              '&reverse=true';
+    var data;
+    try { data = clickupGet(url); }
+    catch (e) { if (diag) diag.error = 'page ' + page + ': ' + (e && e.message ? e.message : String(e)); break; }
+    var tasks = (data && data.tasks) || [];
+    if (diag) { diag.pagesFetched++; }
+    if (page === 0 && diag) {
+      diag.firstPageSample = tasks.slice(0, 5).map(function(t) {
+        return (t.custom_id || t.id) + ' | ' + (t.name || '(no name)') + (t.parent ? ' [subtask]' : '');
+      });
+    }
+    if (!tasks.length) break;
+    for (var i = 0; i < tasks.length; i++) {
+      var t = tasks[i];
+      if (!t.name) continue;
+      list.push({ id: t.custom_id || t.id, name: t.name, sub: !!t.parent });
+    }
+    if (tasks.length < 100) break;
+  }
+  return list;
+}
+
+// DIAGNOSTIC + cached search. forceRefresh rebuilds the index.
+function searchTasksDiag(query, forceRefresh) {
+  var diag = {
     query: String(query || ''),
     pagesFetched: 0,
     tasksScanned: 0,
     subtasksSeen: 0,
     matched: 0,
     error: null,
-    firstPageSample: [],   // first few task names from page 0
+    firstPageSample: [],
     matchedNames: [],
     isAdmin: false,
+    fromCache: false,
+    indexSize: 0,
   };
+  try { diag.isAdmin = !!resolveViewer_().isAdmin; } catch (e) {}
+
   try {
-    diag.isAdmin = !!resolveViewer_().isAdmin;
-  } catch (e) { /* leave false */ }
-  try {
-    const q = String(query || '').trim().toLowerCase();
+    var q = String(query || '').trim().toLowerCase();
     if (!q) return { results: [], diag: diag };
-    const words = q.split(/\s+/).filter(Boolean);
+    var words = q.split(/\s+/).filter(Boolean);
     if (!words.length) return { results: [], diag: diag };
 
-    const cfg = getConfig();
-    const MAX_PAGES = 30;      // up to 3,000 tasks scanned
-    const MAX_MATCHES = 25;
-    const out = [];
+    // Use cache unless forced or missing.
+    var index = forceRefresh ? null : readTaskIndex_();
+    if (index) {
+      diag.fromCache = true;
+    } else {
+      index = buildTaskIndex_(diag);
+      if (index.length) writeTaskIndex_(index);
+    }
 
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const url = '/team/' + cfg.TEAM_ID + '/task' +
-                  '?page=' + page +
-                  '&include_closed=false' +   // open tasks only → smaller, more relevant set
-                  '&subtasks=true' +
-                  '&order_by=updated' +
-                  '&reverse=true';
+    diag.indexSize = index.length;
+    diag.tasksScanned = index.length;
 
-      let data;
-      try {
-        data = clickupGet(url);
-      } catch (e) {
-        diag.error = 'page ' + page + ': ' + (e && e.message ? e.message : String(e));
-        break;
+    var MAX_MATCHES = 25;
+    var out = [];
+    for (var i = 0; i < index.length; i++) {
+      var t = index[i];
+      if (t.sub) diag.subtasksSeen++;
+      var name = t.name.toLowerCase();
+      var ok = true;
+      for (var w = 0; w < words.length; w++) {
+        if (name.indexOf(words[w]) === -1) { ok = false; break; }
       }
-
-      const tasks = (data && data.tasks) || [];
-      diag.pagesFetched++;
-      if (page === 0) {
-        diag.firstPageSample = tasks.slice(0, 5).map(function(t) {
-          return (t.custom_id || t.id) + ' | ' + (t.name || '(no name)') + (t.parent ? ' [subtask]' : '');
-        });
+      if (ok) {
+        out.push({ id: t.id, name: t.name });
+        diag.matched++;
+        diag.matchedNames.push(t.name);
+        if (out.length >= MAX_MATCHES) break;
       }
-      if (!tasks.length) break;
-
-      for (let i = 0; i < tasks.length; i++) {
-        const t = tasks[i];
-        diag.tasksScanned++;
-        if (t.parent) diag.subtasksSeen++;
-        if (!t.name) continue;
-        const name = t.name.toLowerCase();
-        if (words.every(function(w) { return name.indexOf(w) !== -1; })) {
-          out.push({ id: t.custom_id || t.id, name: t.name });
-          diag.matched++;
-          diag.matchedNames.push(t.name);
-          if (out.length >= MAX_MATCHES) { diag.cappedAtMatches = true; return { results: out, diag: diag }; }
-        }
-      }
-
-      if (tasks.length < 100) break;
     }
     return { results: out, diag: diag };
   } catch (e) {
     diag.error = 'outer: ' + (e && e.message ? e.message : String(e));
     return { results: [], diag: diag };
   }
+}
+
+// Force a rebuild of the cached index (called by the dropdown's refresh).
+function refreshTaskIndex() {
+  var diag = { pagesFetched: 0 };
+  var list = buildTaskIndex_(diag);
+  if (list.length) writeTaskIndex_(list);
+  return { ok: true, indexSize: list.length, pages: diag.pagesFetched, error: diag.error || null };
 }
 
 // Backwards-compatible alias (older client builds call searchMyTasks).
