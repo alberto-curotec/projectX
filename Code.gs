@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.13.1
+// Version: 1.13.2
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -538,38 +538,91 @@ function resolveTicketForPreview(customId) {
   }
 }
 
-// Live ticket search for the import preview's combo-box. Searches open tasks
-// assigned to the VIEWER (self-only import → self-assigned tasks), matching
-// where every query word appears in the task name (case-insensitive). Returns
-// up to 10 { id (custom_id||id), name }. Non-throwing → returns [] on error.
-function searchMyTasks(query) {
+// Workspace-wide task search for the import preview's combo-box. The public
+// ClickUp API has no name-search endpoint, so we page Get Filtered Team Tasks
+// (100/page) and substring-match task names client-side. Matches where every
+// query word appears in the name (case-insensitive). Includes closed/done
+// tasks. Bounded by a page cap and a match cap to keep latency sane. Returns
+// up to 25 { id (custom_id||id), name }. Non-throwing → [] on error.
+function searchTasks(query) {
+  return searchTasksDiag(query).results;
+}
+
+// DIAGNOSTIC build — returns { results, diag } so the client can surface what
+// actually happened. Never throws; captures the real error instead of the
+// silent catch that was masking the cause.
+function searchTasksDiag(query) {
+  const diag = {
+    query: String(query || ''),
+    pagesFetched: 0,
+    tasksScanned: 0,
+    subtasksSeen: 0,
+    matched: 0,
+    error: null,
+    firstPageSample: [],   // first few task names from page 0
+    matchedNames: [],
+  };
   try {
     const q = String(query || '').trim().toLowerCase();
-    if (!q) return [];
-
-    const viewer = resolveViewer_();
-    const userId = viewer.matchedMemberId;
-    if (!userId) return []; // no self identity → nothing to search
+    if (!q) return { results: [], diag: diag };
+    const words = q.split(/\s+/).filter(Boolean);
+    if (!words.length) return { results: [], diag: diag };
 
     const cfg = getConfig();
-    const url = '/team/' + cfg.TEAM_ID + '/task' +
-                '?assignees[]=' + encodeURIComponent(userId) +
-                '&include_closed=false&subtasks=true&page=0';
-    const data = clickupGet(url);
+    const MAX_PAGES = 15;
+    const MAX_MATCHES = 25;
+    const out = [];
 
-    const words = q.split(/\s+/).filter(Boolean);
-    return (data.tasks || [])
-      .filter(function(t) {
-        if (!t.name) return false;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const url = '/team/' + cfg.TEAM_ID + '/task' +
+                  '?page=' + page +
+                  '&include_closed=true' +
+                  '&subtasks=true' +
+                  '&order_by=updated' +
+                  '&reverse=true';
+
+      let data;
+      try {
+        data = clickupGet(url);
+      } catch (e) {
+        diag.error = 'page ' + page + ': ' + (e && e.message ? e.message : String(e));
+        break;
+      }
+
+      const tasks = (data && data.tasks) || [];
+      diag.pagesFetched++;
+      if (page === 0) {
+        diag.firstPageSample = tasks.slice(0, 5).map(function(t) {
+          return (t.custom_id || t.id) + ' | ' + (t.name || '(no name)') + (t.parent ? ' [subtask]' : '');
+        });
+      }
+      if (!tasks.length) break;
+
+      for (let i = 0; i < tasks.length; i++) {
+        const t = tasks[i];
+        diag.tasksScanned++;
+        if (t.parent) diag.subtasksSeen++;
+        if (!t.name) continue;
         const name = t.name.toLowerCase();
-        return words.every(function(w) { return name.indexOf(w) !== -1; });
-      })
-      .slice(0, 10)
-      .map(function(t) { return { id: t.custom_id || t.id, name: t.name }; });
+        if (words.every(function(w) { return name.indexOf(w) !== -1; })) {
+          out.push({ id: t.custom_id || t.id, name: t.name });
+          diag.matched++;
+          diag.matchedNames.push(t.name);
+          if (out.length >= MAX_MATCHES) { diag.cappedAtMatches = true; return { results: out, diag: diag }; }
+        }
+      }
+
+      if (tasks.length < 100) break;
+    }
+    return { results: out, diag: diag };
   } catch (e) {
-    return [];
+    diag.error = 'outer: ' + (e && e.message ? e.message : String(e));
+    return { results: [], diag: diag };
   }
 }
+
+// Backwards-compatible alias (older client builds call searchMyTasks).
+function searchMyTasks(query) { return searchTasks(query); }
 
 // ── Split time entry ─────────────────────────────────────────
 //

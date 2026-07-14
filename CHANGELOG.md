@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.13.2] — 2026-07-10
+
+### Fixed
+- **Ticket search returned nothing.** The search was limited to tasks assigned to you and only fetched the first page, so most tickets (e.g. ones assigned to others) never matched. It now searches **workspace-wide** by paging Get Filtered Team Tasks (the ClickUp API has no direct name-search endpoint), substring-matching every query word against task names, including closed/done tasks. Bounded to 15 pages / 25 matches to stay responsive.
+- **Tag dropdown painted behind rows when a row wasn't selected for import.** The tag menu had the same stacking-context trap as the ticket dropdown. It's now portaled to `document.body` while open in all three places it's used (day-panel editor, split panel, and import preview), then returned to its cell on close. Orphaned menus are swept on panel/modal open and close.
+- **"resolving…" shown for rows with no ticket.** A blank ticket now shows an empty Task cell (and stays neutral/unblocked-looking, just not importable) instead of a perpetual "resolving…". Only a non-empty, unresolvable ticket shows "not found".
+
+### Backend (Code.gs)
+- `searchMyTasks` replaced by workspace-wide `searchTasks(query)` (paged Filtered Team Tasks, `include_closed=true`, ordered by most-recently-updated); `searchMyTasks` kept as an alias.
+
+---
+
 ## [1.13.1] — 2026-07-10
 
 ### Fixed

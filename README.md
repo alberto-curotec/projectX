@@ -196,7 +196,7 @@ Open a **day** in your own week (click a day cell), then click **⬆ Import CSV*
 - Only rows whose date matches the open day are shown; other days are ignored, so one weekly export can be imported one day at a time. Max **50 rows** per day.
 - A **preview** lists the matched rows. Title, ticket, tag, and billable are editable; times are not (fix those in the CSV).
 - Each ticket resolves against ClickUp and shows its **task name** in the Task column, as a check that you picked the right ticket. A ticket that can't be resolved shows **not found** and is blocked.
-- **Ticket search.** If you type text that isn't a `CTK-XXXXX` ID (4+ characters), the Ticket field searches your open ClickUp tasks by name and shows matches; picking one fills in its ID. Typing a full `CTK-XXXXX` still uses it directly.
+- **Ticket search.** If you type text that isn't a `CTK-XXXXX` ID (4+ characters), the Ticket field searches your ClickUp tasks by name (all words must match, open and done tasks) and shows matches; picking one fills in its ID. Typing a full `CTK-XXXXX` still uses it directly.
 - The **tag** field stays disabled until a row's ticket resolves to a real task.
 - **Tags are auto-suggested** for rows with an empty tag: first by keyword rules (`TagRules` tab), then by the last tag you imported for that same ticket. Suggestions are pre-fills you can change.
 - Rows that **overlap** an existing ClickUp entry or another row in the file, have an **unresolved ticket**, or use a **tag not in the whitelist** are blocked and can't be imported (this prevents double-booking the same block of time).

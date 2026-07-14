@@ -1256,6 +1256,7 @@ function renderTimeScreen() {
 
 // ── Panel: Day detail ──────────────────────────────────────────
 function openDayPanel(dayKey, dayIdx) {
+  document.querySelectorAll('body > .tag-dd-menu').forEach(m => closeTagMenu(m));
   state.selectedDayKey = dayKey;
   state.selectedDayIdx = dayIdx;
   renderTimeScreen(); // re-render to highlight selected cell
@@ -1299,6 +1300,7 @@ function autoResize(el) {
 }
 
 function closePanel() {
+  document.querySelectorAll('body > .tag-dd-menu').forEach(m => closeTagMenu(m));
   state.selectedDayKey = null;
   document.getElementById('panel').classList.remove('open');
   if (state.weekData) renderTimeScreen();
@@ -1883,7 +1885,9 @@ function openImportModalError(msg, dayString) {
 
 function closeImportModal() {
   if (state.importLocked) return; // don't allow closing mid-import
-  document.querySelectorAll('body > .csv-ticket-dd').forEach(dd => dd.remove());
+  document.querySelectorAll('body > .csv-ticket-dd, body > .tag-dd-menu').forEach(el => {
+    if (el.classList.contains('tag-dd-menu')) closeTagMenu(el); else el.remove();
+  });
   document.getElementById('importModal').classList.add('hidden');
   document.getElementById('importBody').innerHTML = '';
   setImportLocked(false);
@@ -1947,7 +1951,7 @@ function openImportModalPreview(dayRows, dayString) {
       endMs:  r.endMs,
       include: true,
       result: null,          // filled after import
-      resolveStatus: 'pending', // 'pending' | 'found' | 'notfound'
+      resolveStatus: (r.ticket && r.ticket.trim()) ? 'pending' : 'empty', // 'empty'|'pending'|'found'|'notfound'
       taskName: '',
     };
   });
@@ -1965,9 +1969,13 @@ function resolveAllTickets() {
   const items = state.csv.items;
   const wellFormed = t => /^[A-Z]+-\d+$/.test(t || '');
 
-  // Mark malformed immediately.
+  // Mark non-empty malformed tickets as not-found; leave blank tickets as 'empty'.
   items.forEach((it, i) => {
-    if (!wellFormed(it.ticket)) {
+    const raw = (it.ticket || '').trim();
+    if (!raw) {
+      it.resolveStatus = 'empty';
+      updateImportRowTask(i); updateImportRowBadge(i); updateImportRowClass(i);
+    } else if (!wellFormed(raw)) {
       it.resolveStatus = 'notfound';
       updateImportRowBadge(i); updateImportRowClass(i);
     }
@@ -2023,7 +2031,7 @@ function applyTicketResolution(ticketUpper, res) {
 function rowBlocked(it) {
   if (it.badtag) return true;
   if (it.badTicket) return true;
-  if (it.resolveStatus === 'notfound' || it.resolveStatus === 'pending') return true;
+  if (it.resolveStatus === 'notfound' || it.resolveStatus === 'pending' || it.resolveStatus === 'empty') return true;
   if (it.status === 'existing' || it.status === 'conflict' || it.status === 'csvoverlap') return true;
   return false;
 }
@@ -2031,7 +2039,7 @@ function rowBlocked(it) {
 function computeStatuses(items, existing) {
   items.forEach((it, idx) => {
     it.badtag = !tagIsValid(it.tag);
-    it.badTicket = !/^[A-Z]+-\d+$/.test(it.ticket || '');
+    it.badTicket = !!(it.ticket || '').trim() && !/^[A-Z]+-\d+$/.test(it.ticket || '');
 
     let status = 'clean';
     // vs existing ClickUp entries
@@ -2085,6 +2093,7 @@ function badgeFor(it) {
 
 // Task-name cell content by resolution state.
 function taskCellHtml(it) {
+  if (it.resolveStatus === 'empty') return '<span class="csv-task"></span>';
   if (it.resolveStatus === 'pending') return '<span class="csv-task pending">resolving…</span>';
   if (it.resolveStatus === 'notfound') return '<span class="csv-task notfound">not found</span>';
   return '<span class="csv-task" title="' + esc(it.taskName || '') + '">' + esc(it.taskName || '') + '</span>';
@@ -2092,6 +2101,7 @@ function taskCellHtml(it) {
 
 function renderImportPreview() {
   document.querySelectorAll('body > .csv-ticket-dd').forEach(dd => dd.remove());
+  document.querySelectorAll('body > .tag-dd-menu').forEach(m => closeTagMenu(m));
   const { dayString, items } = state.csv;
   document.getElementById('importTitle').textContent = 'Import CSV — ' + dayString;
 
@@ -2160,10 +2170,12 @@ function wireImportPreview() {
       const raw = inp.value.trim();
       const upper = raw.toUpperCase();
       it.ticket = upper;
-      it.badTicket = !/^[A-Z]+-\d+$/.test(upper);
+      it.badTicket = !!upper && !/^[A-Z]+-\d+$/.test(upper);
       it.taskName = '';
-      it.resolveStatus = it.badTicket ? 'notfound' : 'pending';
-      if (it.badTicket || it.resolveStatus === 'pending') it.include = false;
+      if (!upper) it.resolveStatus = 'empty';
+      else if (it.badTicket) it.resolveStatus = 'notfound';
+      else it.resolveStatus = 'pending';
+      it.include = false;
       recomputeAndRefreshBadges();
       updateImportRowTask(i);
 
@@ -2191,12 +2203,24 @@ function wireImportPreview() {
       searchT = setTimeout(() => {
         const q = raw.toLowerCase();
         google.script.run
-          .withSuccessHandler(tasks => {
+          .withSuccessHandler(resp => {
             if (inp.value.trim().toLowerCase() !== q) return; // stale
-            renderTicketDD(dd, i, tasks || []);
+            const results = (resp && resp.results) || [];
+            const d = (resp && resp.diag) || {};
+            // DIAGNOSTIC toast — surfaces what the server actually saw.
+            const msg = d.error
+              ? ('Search ERROR: ' + d.error)
+              : ('pages ' + d.pagesFetched + ', scanned ' + d.tasksScanned +
+                 ', subtasks ' + d.subtasksSeen + ', matched ' + d.matched);
+            showToast(msg, !!d.error);
+            console.log('searchTasksDiag', d);
+            renderTicketDD(dd, i, results);
           })
-          .withFailureHandler(() => renderTicketDD(dd, i, []))
-          .searchMyTasks(q);
+          .withFailureHandler(err => {
+            showToast('Search failed: ' + (err && err.message ? err.message : 'unknown'), true);
+            renderTicketDD(dd, i, []);
+          })
+          .searchTasksDiag(q);
       }, 400);
     });
 
@@ -2280,7 +2304,7 @@ function selectTicketResult(i, id) {
   const dd = document.querySelector('.csv-ticket-dd[data-i="' + i + '"]');
   closeTicketDD(dd);
 
-  it.badTicket = !/^[A-Z]+-\d+$/.test(tk);
+  it.badTicket = !!tk && !/^[A-Z]+-\d+$/.test(tk);
   it.taskName = '';
   it.resolveStatus = it.badTicket ? 'notfound' : 'pending';
   it.include = false;
@@ -2317,7 +2341,7 @@ function recomputeAndRefreshBadges() {
 
   items.forEach((it, idx) => {
     it.badtag = !tagIsValid(it.tag);
-    it.badTicket = !/^[A-Z]+-\d+$/.test(it.ticket || '');
+    it.badTicket = !!(it.ticket || '').trim() && !/^[A-Z]+-\d+$/.test(it.ticket || '');
 
     // Recompute overlap status (ticket edits change same-task detection).
     let status = 'clean';
@@ -2360,11 +2384,10 @@ function updateImportRowTask(i) {
     const disabled = it.resolveStatus !== 'found';
     tagCell.classList.toggle('tag-disabled', disabled);
     if (disabled) {
-      // Ensure any open menu is closed when disabling.
-      const menu = tagCell.querySelector('.tag-dd-menu.open');
-      if (menu) { menu.classList.remove('open'); menu.style.cssText = ''; }
-      const tog = tagCell.querySelector('.tag-dd-toggle.open');
-      if (tog) tog.classList.remove('open');
+      // Ensure any open menu is closed when disabling (menu may be portaled).
+      const dd = tagCell.querySelector('.tag-dd');
+      const menu = (dd && (dd.querySelector('.tag-dd-menu.open') || (dd._menu && dd._menu.classList.contains('open') ? dd._menu : null)));
+      if (menu) closeTagMenu(menu);
     }
   }
 }
@@ -2554,27 +2577,33 @@ function refreshAllTagMenus() {
   document.querySelectorAll('.tag-dd').forEach(dd => {
     const current = JSON.parse(dd.dataset.current || '[]');
     const source = dd.dataset.source || 'ws';
-    dd.querySelector('.tag-dd-chips').innerHTML = tagChipsHtml(current, source);
-    dd.querySelector('.tag-dd-menu').innerHTML = tagMenuHtml(current, source);
+    const chips = dd.querySelector('.tag-dd-chips');
+    if (chips) chips.innerHTML = tagChipsHtml(current, source);
+    const menu = dd.querySelector('.tag-dd-menu') || dd._menu;
+    if (menu) menu.innerHTML = tagMenuHtml(current, source);
   });
 }
 
 function tagDDToggleMenu(dd) {
-  const menu   = dd.querySelector('.tag-dd-menu');
+  const menu   = dd.querySelector('.tag-dd-menu') || dd._menu;
   const toggle = dd.querySelector('.tag-dd-toggle');
   const willOpen = !menu.classList.contains('open');
+
+  // Close (and restore) any other open menus first.
   document.querySelectorAll('.tag-dd-menu.open').forEach(m => {
-    if (m !== menu) {
-      m.classList.remove('open');
-      m.style.cssText = '';
-      m.closest('.tag-dd').querySelector('.tag-dd-toggle').classList.remove('open');
-    }
+    if (m !== menu) closeTagMenu(m);
   });
-  menu.classList.toggle('open', willOpen);
-  toggle.classList.toggle('open', willOpen);
+
   if (willOpen) {
-    // Position as fixed at the toggle's location so the menu escapes the
-    // scrolling table's overflow clipping and per-row stacking contexts.
+    // Portal the menu to <body> so it escapes any ancestor stacking/overflow
+    // context (dialog, scrolling table, opacity rows). Keep a backref both ways.
+    dd._menu = menu; menu._dd = dd;
+    if (!menu._home) menu._home = menu.parentNode;
+    if (menu.parentNode !== document.body) document.body.appendChild(menu);
+
+    menu.classList.add('open');
+    toggle.classList.add('open');
+
     const r = toggle.getBoundingClientRect();
     const maxH = 200;
     const below = window.innerHeight - r.bottom;
@@ -2582,16 +2611,29 @@ function tagDDToggleMenu(dd) {
     menu.style.position = 'fixed';
     menu.style.left = r.left + 'px';
     menu.style.width = r.width + 'px';
-    menu.style.zIndex = '400';
-    if (openUp) {
-      menu.style.bottom = (window.innerHeight - r.top + 4) + 'px';
-      menu.style.top = 'auto';
-    } else {
-      menu.style.top = (r.bottom + 4) + 'px';
-      menu.style.bottom = 'auto';
-    }
+    menu.style.zIndex = '600';
+    if (openUp) { menu.style.bottom = (window.innerHeight - r.top + 4) + 'px'; menu.style.top = 'auto'; }
+    else        { menu.style.top = (r.bottom + 4) + 'px'; menu.style.bottom = 'auto'; }
   } else {
-    menu.style.cssText = '';
+    closeTagMenu(menu);
+  }
+}
+
+// Close a (possibly portaled) tag menu and return it to its owning .tag-dd.
+function closeTagMenu(menu) {
+  if (!menu) return;
+  menu.classList.remove('open');
+  menu.style.cssText = '';
+  const dd = menu._dd;
+  if (menu._home && document.contains(menu._home)) {
+    if (menu.parentNode !== menu._home) menu._home.appendChild(menu);
+  } else if (menu.parentNode === document.body) {
+    // Owning row was re-rendered/destroyed; drop the orphaned portaled menu.
+    menu.remove();
+  }
+  if (dd) {
+    const tog = dd.querySelector('.tag-dd-toggle');
+    if (tog) tog.classList.remove('open');
   }
 }
 
@@ -2599,12 +2641,10 @@ function tagDDSelect(dd, tagName) {
   const current = [tagName];
   const source = dd.dataset.source || 'ws';
   dd.dataset.current = JSON.stringify(current);
+  const menu = dd.querySelector('.tag-dd-menu') || dd._menu;
   dd.querySelector('.tag-dd-chips').innerHTML = tagChipsHtml(current, source);
-  const menu = dd.querySelector('.tag-dd-menu');
-  menu.innerHTML = tagMenuHtml(current, source);
-  menu.classList.remove('open');
-  menu.style.cssText = '';
-  dd.querySelector('.tag-dd-toggle').classList.remove('open');
+  if (menu) menu.innerHTML = tagMenuHtml(current, source);
+  closeTagMenu(menu);
   if (dd.dataset.prefix === 'entry') markDirtyById(dd.dataset.eid);
   if (dd.dataset.prefix === 'csv')   syncImportTagsFromDOM();
 }
@@ -2673,9 +2713,14 @@ document.addEventListener('click', function(e) {
   const ddToggle = e.target.closest('.tag-dd-toggle');
   if (ddToggle) { tagDDToggleMenu(ddToggle.closest('.tag-dd')); return; }
 
-  // Tag dropdown: select option
+  // Tag dropdown: select option (menu may be portaled to <body>)
   const ddOpt = e.target.closest('.tag-dd-opt');
-  if (ddOpt) { tagDDSelect(ddOpt.closest('.tag-dd'), ddOpt.dataset.tag); return; }
+  if (ddOpt) {
+    const menu = ddOpt.closest('.tag-dd-menu');
+    const owningDd = (menu && menu._dd) || ddOpt.closest('.tag-dd');
+    if (owningDd) tagDDSelect(owningDd, ddOpt.dataset.tag);
+    return;
+  }
 
   // Ticket search: select a result
   const tkOpt = e.target.closest('.csv-ticket-opt');
@@ -2691,14 +2736,14 @@ document.addEventListener('click', function(e) {
     if (!insideCombo && !insideDD) closeTicketDD(dd);
   });
 
-  // Close any open tag menu when clicking elsewhere
+  // Close any open tag menu when clicking outside its toggle AND its menu.
+  // (The menu may be portaled to <body>, so check the menu node directly and
+  // its backref toggle rather than assuming DOM containment.)
   document.querySelectorAll('.tag-dd-menu.open').forEach(m => {
-    const dd = m.closest('.tag-dd');
-    if (dd && !dd.contains(e.target)) {
-      m.classList.remove('open');
-      m.style.cssText = '';
-      dd.querySelector('.tag-dd-toggle').classList.remove('open');
-    }
+    const dd = m._dd || m.closest('.tag-dd');
+    const insideMenu = m.contains(e.target);
+    const insideDd = dd && dd.contains(e.target);
+    if (!insideMenu && !insideDd) closeTagMenu(m);
   });
 
   document.querySelectorAll('.delete-confirm').forEach(dc => {
