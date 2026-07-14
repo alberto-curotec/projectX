@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.13.2
+// Version: 1.13.3
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -561,7 +561,11 @@ function searchTasksDiag(query) {
     error: null,
     firstPageSample: [],   // first few task names from page 0
     matchedNames: [],
+    isAdmin: false,
   };
+  try {
+    diag.isAdmin = !!resolveViewer_().isAdmin;
+  } catch (e) { /* leave false */ }
   try {
     const q = String(query || '').trim().toLowerCase();
     if (!q) return { results: [], diag: diag };
@@ -569,14 +573,14 @@ function searchTasksDiag(query) {
     if (!words.length) return { results: [], diag: diag };
 
     const cfg = getConfig();
-    const MAX_PAGES = 15;
+    const MAX_PAGES = 30;      // up to 3,000 tasks scanned
     const MAX_MATCHES = 25;
     const out = [];
 
     for (let page = 0; page < MAX_PAGES; page++) {
       const url = '/team/' + cfg.TEAM_ID + '/task' +
                   '?page=' + page +
-                  '&include_closed=true' +
+                  '&include_closed=false' +   // open tasks only → smaller, more relevant set
                   '&subtasks=true' +
                   '&order_by=updated' +
                   '&reverse=true';

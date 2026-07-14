@@ -2207,13 +2207,16 @@ function wireImportPreview() {
             if (inp.value.trim().toLowerCase() !== q) return; // stale
             const results = (resp && resp.results) || [];
             const d = (resp && resp.diag) || {};
-            // DIAGNOSTIC toast — surfaces what the server actually saw.
-            const msg = d.error
-              ? ('Search ERROR: ' + d.error)
-              : ('pages ' + d.pagesFetched + ', scanned ' + d.tasksScanned +
-                 ', subtasks ' + d.subtasksSeen + ', matched ' + d.matched);
-            showToast(msg, !!d.error);
+            // Diagnostic detail: full object to console for everyone; a summary
+            // toast only for admins (avoids noise for regular users).
             console.log('searchTasksDiag', d);
+            if (d.isAdmin) {
+              const msg = d.error
+                ? ('Search ERROR: ' + d.error)
+                : ('pages ' + d.pagesFetched + ', scanned ' + d.tasksScanned +
+                   ', subtasks ' + d.subtasksSeen + ', matched ' + d.matched);
+              showToast(msg, !!d.error);
+            }
             renderTicketDD(dd, i, results);
           })
           .withFailureHandler(err => {

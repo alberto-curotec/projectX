@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.13.3] — 2026-07-14
+
+### Changed
+- **Ticket search now scans open tasks only and pages deeper.** Diagnostics showed the target tickets sat beyond the old 1,500-task scan cap (buried under recently-updated closed tasks). Search now excludes closed tasks (`include_closed=false`) and raises the scan cap to 30 pages (up to 3,000 tasks), still exiting early once 25 matches are found. This brings long-lived active tickets like maintenance subtasks into range. (The public ClickUp API has no true name-search endpoint, so this remains a scan-and-filter approach; extremely large workspaces may still not reach every task.)
+
+### Added
+- **Admin-gated search diagnostics.** The ticket search reports what the server actually scanned (pages, tasks, subtasks, matches, or the real error). The summary is shown as a toast only to admins; the full detail is always logged to the browser console. Replaces the earlier silent `catch` that masked failures.
+
+---
+
 ## [1.13.2] — 2026-07-10
 
 ### Fixed
