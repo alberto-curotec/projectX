@@ -89,6 +89,18 @@ Optionally, add a third tab named **`TagRules`** to auto-suggest tags on import:
 - **First matching row wins**, in sheet order — put your most specific keywords first.
 - Suggestions only fill a row whose CSV `tag` column is empty; you can still change them in the preview. The tab is optional.
 
+Optionally, add a tab named **`EventRules`** to auto-assign a ticket (and tag/billable) to recurring events on import:
+
+| Title keyword | Ticket | Tag | Billable |
+|---|---|---|---|
+| `1:1` | `CTK-1200` | `meetings/calls` | `false` |
+| `standup` | `CTK-1201` | `meetings/calls` | |
+| … | … | … | … |
+
+- Column **A (`Title keyword`)** is matched as a **case-insensitive substring** of the (cleaned) title. **First matching row wins**, in sheet order.
+- A rule only fills what the CSV row left unspecified: **Ticket** is applied only when the row has no ticket (an explicit CSV ticket, or a `CTK-XXXX` found in the title, always wins). **Tag** is applied only when the CSV tag is empty (and must be a valid `Tags` name). **Billable** is applied only when the CSV row's billable column was blank — a value in the CSV always wins. Blank `Billable` means "no opinion".
+- Ticket and tag are still resolved/whitelist-checked as normal. The tab is optional.
+
 **Access model:**
 - Emails in `ADMIN_EMAILS` see **all** developers and can edit any entry.
 - Everyone else sees **only their own** time data — matched by their Google login email to their ClickUp member email (case-insensitive) — with full edit/split/delete/reassign on their own entries.

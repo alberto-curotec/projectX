@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.15.0] — 2026-07-17
+## [1.16.0] — 2026-07-17
+
+### Added
+- **Event rules for CSV import** (new optional **`EventRules`** tab: `Title keyword | Ticket | Tag | Billable`). Recurring events like standups or 1:1s can be auto-assigned a ticket — and optionally a tag and billable flag — by matching a keyword against the (cleaned) title. First matching row wins, in sheet order. Rules fill only what the CSV row left unspecified: an explicit CSV ticket or a `CTK-XXXX` in the title always wins over a rule's ticket; a non-empty CSV tag wins over a rule's tag; and a billable value in the CSV always wins over a rule's billable (a blank `Billable` cell means "no opinion"). Ticket and tag are still resolved and whitelist-checked as usual.
+
+### Changed
+- The billable-row tint in the import preview is now midnight blue (was green).
+
+---
 
 ### Added
 - **Billable/non-billable rows are visually differentiated** in the import preview — billable rows carry a subtle green tint, non-billable rows a neutral tint. The tint updates live when a row's Bill checkbox is toggled, and composes with the existing dimming for blocked/excluded rows.

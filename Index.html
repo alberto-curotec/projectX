@@ -820,7 +820,7 @@
   .csv-row.blocked { opacity: .55; }
   .csv-row.excluded { opacity: .8; }
   /* Billable vs non-billable row tint (composes under .blocked/.excluded opacity). */
-  .csv-row.bill-yes td { background: var(--green-bg); }
+  .csv-row.bill-yes td { background: #191970; }
   .csv-row.bill-no  td { background: var(--surface2); }
   .csv-selectall { cursor: pointer; }
   .csv-time { font-family: 'DM Mono', monospace; color: var(--muted); white-space: nowrap; }
@@ -1007,6 +1007,7 @@ const state = {
   importTags:    null,             // full accepted whitelist (column A)
   offeredTags:   null,             // tags offered in dropdown (have Display Name)
   tagRules:      null,             // [{ keyword, tag }] in sheet order
+  eventRules:    null,             // [{ keyword, ticket, tag, billable }] in sheet order
   ticketTagMemory: null,           // { "CTK-1234": "tagname" } remembered on import
   ticketCache:   {},               // { "CTK-1234": { found, taskName } } preview resolves
   importLocked:  false,            // true while an import is in flight (locks the modal)
@@ -1806,6 +1807,9 @@ function parseCSVText(text) {
     const billRaw = colMap.billable !== undefined ? (f[colMap.billable] || '').trim().toLowerCase() : '';
     const tag     = colMap.tag      !== undefined ? (f[colMap.tag]      || '').trim() : '';
     const billable = !(billRaw === 'false' || billRaw === 'no' || billRaw === '0');
+    // True when the CSV explicitly stated billable (column present + non-empty).
+    // Lets an EventRule fill billable only when the CSV had no opinion.
+    const hasBillable = colMap.billable !== undefined && billRaw !== '';
 
     if (!title)                       { errors.push('Row ' + rowNum + ': missing title.'); continue; }
     if (!isValidISO(startRaw))        { errors.push('Row ' + rowNum + ': invalid start' + (startRaw ? ' ("' + startRaw + '")' : '') + '.'); continue; }
@@ -1814,7 +1818,7 @@ function parseCSVText(text) {
     const endMs   = new Date(endRaw).getTime();
     if (endMs <= startMs)             { errors.push('Row ' + rowNum + ': end must be after start.'); continue; }
 
-    rows.push({ csvRow: rowNum, title, ticket, tag, billable, startMs, endMs });
+    rows.push({ csvRow: rowNum, title, ticket, tag, billable, hasBillable, startMs, endMs });
   }
 
   if (errors.length) return { error: 'CSV validation failed:\n' + errors.join('\n') };
@@ -1861,8 +1865,8 @@ document.getElementById('csvFileInput').addEventListener('change', async functio
 // Load everything the preview needs: full whitelist, offered (Display-Name)
 // tags, keyword rules, and this user's remembered per-ticket tags.
 function ensureImportData(done) {
-  if (state.importTags && state.offeredTags && state.tagRules && state.ticketTagMemory) { done(); return; }
-  let pending = 4;
+  if (state.importTags && state.offeredTags && state.tagRules && state.ticketTagMemory && state.eventRules) { done(); return; }
+  let pending = 5;
   const step = () => { if (--pending === 0) done(); };
 
   google.script.run
@@ -1888,6 +1892,11 @@ function ensureImportData(done) {
     .withSuccessHandler(map => { state.ticketTagMemory = map || {}; step(); })
     .withFailureHandler(() => { state.ticketTagMemory = {}; step(); })
     .getTicketTagMemory();
+
+  google.script.run
+    .withSuccessHandler(rules => { state.eventRules = rules || []; step(); })
+    .withFailureHandler(() => { state.eventRules = []; step(); })
+    .getEventRules();
 }
 
 function openImportModalError(msg, dayString) {
@@ -1958,6 +1967,18 @@ function suggestTag(title, ticket) {
   return '';
 }
 
+// First EventRule whose keyword is a case-insensitive substring of the title
+// (sheet order wins), or null. Rules pre-fill ticket/tag/billable for a CSV row
+// only where the CSV left them unspecified — see openImportModalPreview.
+function matchEventRule(title) {
+  const rules = state.eventRules || [];
+  const desc = String(title || '').toLowerCase();
+  for (let i = 0; i < rules.length; i++) {
+    if (desc.indexOf(rules[i].keyword.toLowerCase()) !== -1) return rules[i];
+  }
+  return null;
+}
+
 function openImportModalPreview(dayRows, dayString) {
   if (!dayRows.length) {
     openImportModalError('No entries in this file for ' + dayString + '.', dayString);
@@ -1981,13 +2002,28 @@ function openImportModalPreview(dayRows, dayString) {
     if (!ticket) ticket = extractTicketFromTitle(r.title);
     const title = cleanTitle(r.title);
 
-    const tag = r.tag && r.tag.trim() ? r.tag.trim() : suggestTag(title, ticket);
+    // EventRules fill only what the CSV didn't specify. Ticket: CSV/title CTK
+    // win; a rule fills only when still blank. Tag: CSV tag wins; else rule tag;
+    // else keyword/memory suggestion. Billable: CSV value wins when the column
+    // carried one (r.hasBillable); else the rule's billable; else the default.
+    const rule = matchEventRule(title);
+    if (rule && !ticket && rule.ticket) ticket = rule.ticket;
+
+    let tag = r.tag && r.tag.trim() ? r.tag.trim() : '';
+    if (!tag && rule && rule.tag && tagIsValid(rule.tag)) tag = rule.tag;
+    if (!tag) tag = suggestTag(title, ticket);
+
+    let billable = r.billable;
+    if (!r.hasBillable && rule && rule.billable !== null && rule.billable !== undefined) {
+      billable = rule.billable;
+    }
+
     return {
       csvRow: r.csvRow,
       title:  title,
       ticket: ticket,
       tag:    tag,
-      billable: r.billable,
+      billable: billable,
       startMs: r.startMs,
       endMs:  r.endMs,
       include: true,

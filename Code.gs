@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.15.0
+// Version: 1.16.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -281,6 +281,39 @@ function getTagRules() {
   });
   _tagRules = out;
   return _tagRules;
+}
+
+// ── Event rules (Config spreadsheet, "EventRules" tab) ───────
+//
+// Columns: A "Title keyword" | B "Ticket" | C "Tag" | D "Billable". Case-
+// insensitive substring match on the entry description/title; first matching
+// row (in sheet order) wins. Header skipped. Rules are advisory (client-side
+// pre-fill for CSV import only): the ticket still resolves via ClickUp and the
+// tag is still whitelist-checked on import. Billable is only applied when the
+// CSV row carried no billable value. Optional tab.
+let _eventRules = null;
+function getEventRules() {
+  if (_eventRules) return _eventRules;
+  const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheet = ss.getSheetByName('EventRules');
+  if (!sheet) { _eventRules = []; return _eventRules; } // optional tab
+
+  const rows = sheet.getDataRange().getValues();
+  const out  = [];
+  rows.forEach(function(row, i) {
+    const kw  = String(row[0] || '').trim();
+    if (!kw) return;
+    if (i === 0 && kw.toLowerCase() === 'title keyword') return; // skip header
+    const ticket = String(row[1] || '').trim().toUpperCase();
+    const tag    = String(row[2] || '').trim();
+    // Billable: blank = "no opinion" (leave to CSV); anything else parsed as bool.
+    const billRaw = String(row[3] || '').trim().toLowerCase();
+    let billable = null;
+    if (billRaw) billable = !(billRaw === 'false' || billRaw === 'no' || billRaw === '0');
+    out.push({ keyword: kw, ticket: ticket, tag: tag, billable: billable }); // order preserved
+  });
+  _eventRules = out;
+  return _eventRules;
 }
 
 // ── Per-user, per-ticket remembered tag (PropertiesService) ──
