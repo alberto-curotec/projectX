@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.14.0] — 2026-07-17
+## [1.15.0] — 2026-07-17
+
+### Added
+- **Billable/non-billable rows are visually differentiated** in the import preview — billable rows carry a subtle green tint, non-billable rows a neutral tint. The tint updates live when a row's Bill checkbox is toggled, and composes with the existing dimming for blocked/excluded rows.
+- **Total time to import** is shown in the footer next to the selection count (e.g. "6 of 9 row(s) selected · 5h 30m to import"), summing only the currently-selected, importable rows.
+- **Select-all / deselect-all** checkbox in the preview table header. It toggles only selectable (non-blocked) rows, shows an indeterminate state when the selection is partial, and disables itself when no rows are importable.
+
+---
 
 ### Changed
 - **CSV import now strips ticket IDs from the description**, matching the GCal→ClickUp extension. A title like `CTK-1234 - Sprint planning` imports with the description `Sprint planning` instead of repeating the ticket ID. Uses the same `cleanTitle()` logic as the extension (removes every `[A-Z]+-\d+` token and trims surrounding whitespace, `|`, `-`, and en-dashes; falls back to the original title if cleaning empties it).

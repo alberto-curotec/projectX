@@ -819,6 +819,10 @@
   .csv-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
   .csv-row.blocked { opacity: .55; }
   .csv-row.excluded { opacity: .8; }
+  /* Billable vs non-billable row tint (composes under .blocked/.excluded opacity). */
+  .csv-row.bill-yes td { background: var(--green-bg); }
+  .csv-row.bill-no  td { background: var(--surface2); }
+  .csv-selectall { cursor: pointer; }
   .csv-time { font-family: 'DM Mono', monospace; color: var(--muted); white-space: nowrap; }
   .csv-title-input, .csv-ticket-input {
     background: var(--surface2); border: 1px solid var(--border); color: var(--text);
@@ -2145,7 +2149,7 @@ function renderImportPreview() {
   let rowsHtml = '';
   items.forEach((it, i) => {
     const blocked = rowBlocked(it);
-    const cls = 'csv-row' + (blocked ? ' blocked' : (it.include ? '' : ' excluded'));
+    const cls = rowClassFor(it);
     const disabledChk = blocked ? 'disabled' : '';
     const ticketBad = it.badTicket || it.resolveStatus === 'notfound';
     rowsHtml += `<tr class="${cls}" data-i="${i}">
@@ -2171,7 +2175,7 @@ function renderImportPreview() {
     </div>
     <table class="csv-table">
       <thead><tr>
-        <th></th><th>Time</th><th>Title (→ description)</th><th>Ticket</th><th>Task</th><th>Tag</th><th>Bill</th><th>Status</th>
+        <th><input type="checkbox" class="csv-selectall" id="csvSelectAll" title="Select/deselect all importable rows" /></th><th>Time</th><th>Title (→ description)</th><th>Ticket</th><th>Task</th><th>Tag</th><th>Bill</th><th>Status</th>
       </tr></thead>
       <tbody>${rowsHtml}</tbody>
     </table>`;
@@ -2273,8 +2277,41 @@ function wireImportPreview() {
     });
   });
   body.querySelectorAll('.csv-bill').forEach(cb => {
-    cb.addEventListener('change', () => { state.csv.items[+cb.dataset.i].billable = cb.checked; });
+    cb.addEventListener('change', () => {
+      state.csv.items[+cb.dataset.i].billable = cb.checked;
+      updateImportRowClass(+cb.dataset.i);
+      renderImportFoot();
+    });
   });
+
+  const selectAll = document.getElementById('csvSelectAll');
+  if (selectAll) {
+    selectAll.addEventListener('change', () => {
+      const on = selectAll.checked;
+      state.csv.items.forEach((it, i) => {
+        if (rowBlocked(it)) return; // only selectable rows
+        it.include = on;
+        const cb = body.querySelector('.csv-inc[data-i="' + i + '"]');
+        if (cb) cb.checked = on;
+        updateImportRowClass(i);
+      });
+      renderImportFoot();
+    });
+  }
+  syncSelectAll();
+}
+
+// Reflect the current selection in the header select-all checkbox: checked when
+// all selectable rows are included, indeterminate when only some are, unchecked
+// when none. Disabled when there are no selectable rows.
+function syncSelectAll() {
+  const el = document.getElementById('csvSelectAll');
+  if (!el || !state.csv) return;
+  const selectable = state.csv.items.filter(it => !rowBlocked(it));
+  const on = selectable.filter(it => it.include).length;
+  el.disabled = selectable.length === 0;
+  el.checked = selectable.length > 0 && on === selectable.length;
+  el.indeterminate = on > 0 && on < selectable.length;
 }
 
 // ── Ticket search dropdown (per row) ─────────────────────────
@@ -2445,26 +2482,36 @@ function updateImportRowBadge(i) {
   if (chk) { chk.disabled = rowBlocked(it); chk.checked = it.include; }
 }
 
+// Full class string for an import row: block/exclude state + billable tint.
+function rowClassFor(it) {
+  const blocked = rowBlocked(it);
+  let cls = 'csv-row' + (blocked ? ' blocked' : (it.include ? '' : ' excluded'));
+  cls += it.billable ? ' bill-yes' : ' bill-no';
+  return cls;
+}
+
 function updateImportRowClass(i) {
   const tr = document.querySelector('#importBody tr[data-i="' + i + '"]');
   if (!tr) return;
   const it = state.csv.items[i];
-  const blocked = rowBlocked(it);
-  tr.className = 'csv-row' + (blocked ? ' blocked' : (it.include ? '' : ' excluded'));
+  tr.className = rowClassFor(it);
 }
 
 function renderImportFoot() {
   const items = state.csv ? state.csv.items : [];
   const selected = items.filter(it => it.include && !rowBlocked(it));
   const n = selected.length;
+  const totalMs = selected.reduce((sum, it) => sum + (it.endMs - it.startMs), 0);
   const foot = document.getElementById('importFoot');
   const done = items.some(it => it.result);
   foot.innerHTML =
-    '<span class="import-summary">' + n + ' of ' + items.length + ' row(s) selected</span>' +
+    '<span class="import-summary">' + n + ' of ' + items.length + ' row(s) selected' +
+      (n ? ' · ' + fmtDur(totalMs) + ' to import' : '') + '</span>' +
     '<button class="btn-import-cancel" onclick="closeImportModal()">' + (done ? 'Close' : 'Cancel') + '</button>' +
     '<button class="btn-do-import" id="btnDoImport" ' + (n ? '' : 'disabled') + '>Import ' + n + '</button>';
   const btn = document.getElementById('btnDoImport');
   if (btn) btn.addEventListener('click', runImport);
+  syncSelectAll();
 }
 
 function setImportLocked(locked, text) {
