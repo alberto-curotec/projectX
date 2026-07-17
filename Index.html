@@ -1914,6 +1914,24 @@ function tagIsValid(tag) {
 // Interval overlap.
 function overlaps(aStart, aEnd, bStart, bEnd) { return aStart < bEnd && aEnd > bStart; }
 
+// Strip ticket IDs (e.g. "CTK-1234") and surrounding separators from a title so
+// the ClickUp time-entry description stays clean — ported verbatim from the
+// GCal→ClickUp extension's cleanTitle() so both import surfaces behave
+// identically. Falls back to the original if stripping empties the string.
+function cleanTitle(raw) {
+  return (raw || '')
+    .replace(/\b[A-Z]+-\d+\b/g, '')
+    .replace(/^[\s|\-\u2013]+|[\s|\-\u2013]+$/g, '')
+    .trim() || raw;
+}
+
+// Extract the first ticket ID (e.g. "CTK-1234") found anywhere in a string,
+// uppercased, or '' if none. Mirrors the extension's TICKET_REGEX.
+function extractTicketFromTitle(raw) {
+  const m = String(raw || '').match(/\b([A-Z]+-\d+)\b/);
+  return m ? m[1].toUpperCase() : '';
+}
+
 // Build preview state, compute statuses, render.
 // Keyword rule + memory suggestion for a row (only when CSV tag is empty).
 // Precedence: explicit CSV tag > keyword rule (first substring match, sheet
@@ -1951,18 +1969,26 @@ function openImportModalPreview(dayRows, dayString) {
     .filter(e => dayStringForMs(e.start) === dayString);
 
   const items = dayRows.map(r => {
-    const tag = r.tag && r.tag.trim() ? r.tag.trim() : suggestTag(r.title, r.ticket);
+    // Feature: keep the description clean like the calendar-event importer.
+    // 1) If the CSV ticket column is blank, pull the first CTK-XXXX out of the
+    //    title so it still resolves. 2) Strip all ticket IDs from the title so
+    //    the description doesn't repeat them. Order matters: extract first.
+    let ticket = (r.ticket || '').trim().toUpperCase();
+    if (!ticket) ticket = extractTicketFromTitle(r.title);
+    const title = cleanTitle(r.title);
+
+    const tag = r.tag && r.tag.trim() ? r.tag.trim() : suggestTag(title, ticket);
     return {
       csvRow: r.csvRow,
-      title:  r.title,
-      ticket: r.ticket,
+      title:  title,
+      ticket: ticket,
       tag:    tag,
       billable: r.billable,
       startMs: r.startMs,
       endMs:  r.endMs,
       include: true,
       result: null,          // filled after import
-      resolveStatus: (r.ticket && r.ticket.trim()) ? 'pending' : 'empty', // 'empty'|'pending'|'found'|'notfound'
+      resolveStatus: (ticket && ticket.trim()) ? 'pending' : 'empty', // 'empty'|'pending'|'found'|'notfound'
       taskName: '',
     };
   });

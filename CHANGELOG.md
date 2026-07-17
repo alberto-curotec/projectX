@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.13.4] — 2026-07-14
+## [1.14.0] — 2026-07-17
+
+### Changed
+- **CSV import now strips ticket IDs from the description**, matching the GCal→ClickUp extension. A title like `CTK-1234 - Sprint planning` imports with the description `Sprint planning` instead of repeating the ticket ID. Uses the same `cleanTitle()` logic as the extension (removes every `[A-Z]+-\d+` token and trims surrounding whitespace, `|`, `-`, and en-dashes; falls back to the original title if cleaning empties it).
+
+### Added
+- **Ticket auto-detected from the title when the CSV ticket column is blank.** If a row has no ticket but its title contains a `CTK-XXXX`, that ID is extracted and used as the ticket before the title is cleaned — so a description-only calendar export still resolves and imports. An explicit CSV ticket column always takes precedence.
+
+---
 
 ### Changed
 - **Ticket search is now cached for speed.** Search was correct but slow — deep matches meant paging ~20 ClickUp calls (10–20s) on every keystroke-search. The workspace task list is now scanned once and cached per user (~6 hours, chunked across cache keys to fit size limits); every subsequent search filters the cache in-memory and returns near-instantly. Only the first search in a session (or after a refresh) pays the scan cost.
