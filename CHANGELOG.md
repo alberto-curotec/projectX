@@ -7,7 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.16.0] — 2026-07-17
+## [1.19.0] — 2026-09-04
+
+### Added
+- **In-app Settings panel (admin-only).** A ⚙ Settings button appears left of Refresh for admins only; it opens a modal with two tabs that edit the config Sheet directly, so Tags and Event Rules no longer require opening the spreadsheet.
+  - **Tags tab:** lists tag names (read-only, sourced from ClickUp) with an editable **Display Name** per row. A **Sync from ClickUp** button pulls the current time-entry tag list, adds new tags with a blank display name, drops tags no longer in ClickUp, and preserves existing display names. Only tags with a display name appear in the import dropdown (unchanged rule). No add/delete/rename by hand — the tag set mirrors ClickUp.
+  - **Event Rules tab:** full add / edit / delete of rules (`Title keyword | Ticket | Tag | Billable`). Keyword and ticket are free text; Tag is a dropdown of tags that have a display name (a rule pointing at a now-missing tag is preserved and flagged ⚠); Billable is a dropdown (Billable / Non-billable / No opinion).
+- Every settings endpoint (`getSettingsData`, `syncTagsFromClickUp`, `saveTagDisplayNames`, `saveEventRules`) re-checks admin server-side via `assertAdmin_()` — the hidden button is never trusted. Saves rewrite the whole target tab and bust the server-side config cache (`_validTagNames`, `_offeredTagNames`, `_tagRules`, `_eventRules`); last-write-wins.
+
+### Notes
+- Cache busting is per running instance, so an edit by one admin may take a short time to appear for a user whose instance is already warm (accepted by design). Tag sync uses the same `/team/{teamId}/time_entries/tags` namespace the importer validates against.
+
+
+### Added
+- **Week import preview is now grouped by day.** Rows sit under a full-width day-group header ("Tuesday, Sep 1") showing an "X of Y selected" tally that updates live. Click a header to **collapse or expand** that day; everything starts expanded. Collapsing is visual only — a collapsed day's rows stay selected and still count toward the footer total and the 50-row cap.
+
+### Changed
+- The week preview's per-row **Day** column is removed, replaced by the day-group headers. As a result the week and day previews now have the same column layout, and the cell-update helpers derive their column offset from a single `hasDayCol` flag (currently always false) rather than the import mode — removing the class of off-by-one bug fixed in 1.17.2.
+- `updateImportRowClass` now preserves a row's collapsed state, so ticket-resolution write-backs don't un-hide rows inside a collapsed day.
+
+### Notes
+- The per-day import is unchanged. Collapse state is kept per-day in `state.csv.collapsedDays` and survives preview re-renders within a session.
+
+
+### Fixed
+- **Week import wrote the resolved task name into the Ticket column and left Task stuck on "resolving…".** The row-cell update helpers (`updateImportRowTask`, `updateImportRowBadge`) addressed the Task, Tag, and Status cells by fixed column index, which is off by one in the week preview because of its extra **Day** column. They now offset the index by the Day column in week mode, so task names, tag enable/disable, and status badges land in the correct cells. The per-day import was never affected (no Day column).
+- While fixing this, `updateImportRowBadge` now uses the soft-cap-aware `rowChkDisabled` (matching the render and sync helpers) so a swapped-in over-limit row's checkbox isn't wrongly re-disabled after its ticket resolves.
+
+
+### Changed
+- **Week import no longer rejects a file with more than 50 rows.** Instead of blocking the whole import, all rows load into the preview and the **oldest** rows past the 50-row cap are marked **over limit** — shown but deselected, so the newest 50 are the default selection. A note at the top of the preview says how many were bumped.
+- Over-limit rows are a **soft** cap: their checkbox stays enabled, so you can untick a newer row and tick an older one to swap it in. Ticking a row that would exceed 50 is refused with a toast. Select-all never auto-ticks the overflow. A defensive client-side trim keeps the 50 most recent if a selection ever slips past the cap, so the server's hard cap never rejects the whole batch.
+
+### Notes
+- The per-day import (still capped at 50 rows per day) and the backend's strict 50-row backstop are unchanged.
+
+
+### Added
+- **Whole-week CSV import.** A new **⬆ Import week** button in the developer card (left of the Week Total) imports an entire week in one pass, alongside — not replacing — the existing per-day **⬆ Import CSV** button. The preview shows every row falling in the displayed week with a new **Day** column, sorted oldest-first, and reuses the day import's whole preview machinery: ticket resolution, tag whitelist, `TagRules`/`EventRules`/per-ticket-memory precedence, billable/non-billable row tint, the total-time-to-import counter, and the select-all header checkbox. Overlap detection runs across the whole week's existing entries and the whole file. Max 50 rows per week.
+- The button is shown only when you're viewing your **own** week **and** the displayed week is the current or previous week. This two-week bound is enforced server-side in a new `importWeekTimeEntries` endpoint (`assertWeekInWindow_`) and applies to **everyone, including admins** — unlike the day import's window, admins are **not** exempt, because the week import is a personal convenience rather than a bulk tool. Rows are validated against the displayed week server-side; a row outside it fails per-row rather than aborting the import.
+
+### Notes
+- The per-day import path (`importTimeEntries` and its UI) is untouched. The week import is a separate entry point and a separate backend function; the shared preview code branches on a `mode` flag on `state.csv`.
+
+
 
 ### Added
 - **Event rules for CSV import** (new optional **`EventRules`** tab: `Title keyword | Ticket | Tag | Billable`). Recurring events like standups or 1:1s can be auto-assigned a ticket — and optionally a tag and billable flag — by matching a keyword against the (cleaned) title. First matching row wins, in sheet order. Rules fill only what the CSV row left unspecified: an explicit CSV ticket or a `CTK-XXXX` in the title always wins over a rule's ticket; a non-empty CSV tag wins over a rule's tag; and a billable value in the CSV always wins over a rule's billable (a blank `Billable` cell means "no opinion"). Ticket and tag are still resolved and whitelist-checked as usual.

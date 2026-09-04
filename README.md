@@ -107,6 +107,8 @@ Optionally, add a tab named **`EventRules`** to auto-assign a ticket (and tag/bi
 - If a viewer's email can't be determined or doesn't match a ClickUp member, they get a "You don't have access" screen and no data. (So a developer's ClickUp email must equal their Google login email.)
 - The Config sheet should **not** be shared with developers — it holds the token and admin list.
 
+**Editing Tags and Event Rules without opening the sheet (admins):** click the ⚙ **Settings** button (left of Refresh — visible to admins only) to edit these two tabs from inside the app. The **Tags** tab lets you set display names and **Sync from ClickUp** (adds new tags, drops removed ones, keeps your display names). The **Event Rules** tab lets you add, edit, and delete rules with the tag and billable fields as dropdowns. Changes save straight back to the config Sheet. Every settings action is re-checked server-side for admin access.
+
 **Finding your Team ID:** In ClickUp, go to Settings → Workspace. The ID appears in the URL or under Workspace settings.
 
 ### 3. Deploy as a Web App
@@ -215,6 +217,18 @@ Open a **day** in your own week (click a day cell), then click **⬆ Import CSV*
 - Import runs per row: valid rows import even if others fail, and each row shows an **imported** / **failed** result.
 
 Always include the timezone offset in your timestamps so entries land on the right day and time.
+
+### Importing a whole week
+
+Instead of importing one day at a time, you can import an **entire week** in one pass. On your own week view, click **⬆ Import week** next to the Week Total. It works just like the day import — same CSV format, same preview, same per-row blocking — with these differences:
+
+- **When the button appears:** you're viewing your **own** week, and the displayed week is the **current week or the previous week**. Anything older or in the future hides the button. This applies to everyone, **including admins** — the week import is a personal convenience for reconciling a recent week, not a bulk tool, so it's held to the two-week bound for all users.
+- The preview shows **every row in the displayed week**, **grouped by day** under a collapsible day header (click a day to fold it away; all days start expanded). A collapsed day's rows stay selected and still count. Rows are matched to the week you're viewing; rows outside it are ignored.
+- Overlap detection runs across the **whole week's** existing entries and the whole file.
+- Up to **50 rows** import at once. If the week has more, all rows still load — the **oldest** beyond 50 are marked *over limit* and deselected (the newest 50 are selected by default). You can untick a newer row and tick an older one to swap it in; ticking past 50 is refused.
+- Entries always import to **your own** timesheet.
+
+The original per-day **⬆ Import CSV** button in the day panel is unchanged and still available.
 
 ---
 

@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.16.0
+// Version: 1.19.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -214,6 +214,51 @@ function assertDayInWindow_(viewer, dayString) {
   }
 }
 
+// ── Week import window (v1.17.0) ─────────────────────────────
+//
+// The week import is gated to the currently-displayed week and the one
+// before it. Rather than business-day arithmetic, we compare the displayed
+// week's Monday against this week's and last week's Monday. Day-strings are
+// already zone-normalized on the client (panelDayString), so this is pure
+// YYYY-MM-DD math with no timezone dependence.
+
+// Monday (YYYY-MM-DD) of the week containing the given YYYY-MM-DD.
+function mondayOfDayString_(dayString) {
+  const d = new Date(dayString + 'T00:00:00Z'); // fixed UTC anchor, no DST drift
+  const dow = d.getUTCDay();                     // 0=Sun..6=Sat
+  const diff = (dow === 0) ? -6 : 1 - dow;       // back up to Monday
+  d.setUTCDate(d.getUTCDate() + diff);
+  return d.toISOString().slice(0, 10);
+}
+
+function addDaysToDayString_(dayString, n) {
+  const d = new Date(dayString + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// The seven YYYY-MM-DD day-strings (Mon..Sun) for a given week Monday.
+function weekDayStrings_(weekMonday) {
+  const out = [];
+  for (let i = 0; i < 7; i++) out.push(addDaysToDayString_(weekMonday, i));
+  return out;
+}
+
+// Reject a week import whose Monday isn't this week's or last week's Monday.
+// Admins are NOT exempt: the week import is self-only for everyone, and the
+// two-week bound is a data-hygiene guard, not an access rule. Server-side
+// enforcement — the disabled button on the client is only a convenience.
+function assertWeekInWindow_(weekMonday) {
+  const todayStr    = dayStringForMs_(Date.now());
+  const thisMonday  = mondayOfDayString_(todayStr);
+  const lastMonday  = addDaysToDayString_(thisMonday, -7);
+  if (weekMonday !== thisMonday && weekMonday !== lastMonday) {
+    throw new Error('The week import is only available for the current week (' +
+      thisMonday + ') and the previous week (' + lastMonday + '). ' +
+      'The selected week starts ' + weekMonday + '.');
+  }
+}
+
 // ── Tag whitelist (Config spreadsheet, "Tags" tab, column A) ─
 //
 // Column A "Tag name" holds the canonical, valid tag names (case-insensitive).
@@ -314,6 +359,149 @@ function getEventRules() {
   });
   _eventRules = out;
   return _eventRules;
+}
+
+// ── Settings panel (admin-only editing of Tags + EventRules) ──
+//
+// Admin-only. Every endpoint re-checks admin server-side via resolveViewer_ —
+// the hidden Settings button on the client is never trusted. Saves rewrite the
+// whole target tab and bust the in-instance cache (last-write-wins; brief
+// cross-instance staleness is accepted, per design).
+
+function assertAdmin_() {
+  const viewer = resolveViewer_();
+  if (!viewer.isAdmin) throw new Error('Admin access required.');
+  return viewer;
+}
+
+// Bust all config caches touched by settings saves so the next read re-fetches.
+function bustConfigCaches_() {
+  _validTagNames = null;
+  _offeredTagNames = null;
+  _tagRules = null;
+  _eventRules = null;
+}
+
+// Read everything the settings modal needs, in one round-trip.
+//   tags:       [{ name, display }]  (name read-only; display editable)
+//   eventRules: [{ keyword, ticket, tag, billable }]  (billable: true|false|null)
+//   tagOptions: canonical names that HAVE a Display Name (for the EventRules tag dropdown)
+function getSettingsData() {
+  assertAdmin_();
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+  // Tags tab → rows (skip header).
+  const tagSheet = ss.getSheetByName('Tags');
+  const tags = [];
+  if (tagSheet) {
+    const rows = tagSheet.getDataRange().getValues();
+    rows.forEach(function(row, i) {
+      const name = String(row[0] || '').trim();
+      if (!name) return;
+      if (i === 0 && name.toLowerCase() === 'tag name') return;
+      tags.push({ name: name, display: String(row[1] || '').trim() });
+    });
+  }
+  tags.sort(function(a, b) { return a.name.localeCompare(b.name); });
+
+  // EventRules tab → rows (reuse the canonical getter for parsing parity).
+  const eventRules = getEventRules().map(function(r) {
+    return { keyword: r.keyword, ticket: r.ticket, tag: r.tag, billable: r.billable };
+  });
+
+  // Tag dropdown options for EventRules: only tags WITH a Display Name.
+  const tagOptions = getImportTagOptions();
+
+  return { tags: tags, eventRules: eventRules, tagOptions: tagOptions };
+}
+
+// Sync the Tags tab from ClickUp's time-entry tag namespace (manual only):
+//   • new ClickUp tags are added with a blank Display Name;
+//   • tags no longer in ClickUp are DROPPED from the sheet;
+//   • surviving tags keep their existing Display Name.
+// Returns the reconciled tag list (same shape as getSettingsData().tags).
+function syncTagsFromClickUp() {
+  assertAdmin_();
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sheet = ss.getSheetByName('Tags');
+  if (!sheet) sheet = ss.insertSheet('Tags');
+
+  // Existing display names, keyed by lowercased tag name.
+  const existing = {};
+  const cur = sheet.getDataRange().getValues();
+  cur.forEach(function(row, i) {
+    const name = String(row[0] || '').trim();
+    if (!name) return;
+    if (i === 0 && name.toLowerCase() === 'tag name') return;
+    existing[name.toLowerCase()] = String(row[1] || '').trim();
+  });
+
+  // Current ClickUp tags (same endpoint the importer validates against).
+  const live = getWorkspaceTags(); // sorted canonical names
+
+  // Rebuild rows: only tags that still exist in ClickUp, display names preserved.
+  const out = [['Tag name', 'Display Name']];
+  const result = [];
+  live.forEach(function(name) {
+    const display = existing[name.toLowerCase()] || '';
+    out.push([name, display]);
+    result.push({ name: name, display: display });
+  });
+
+  sheet.clearContents();
+  sheet.getRange(1, 1, out.length, 2).setValues(out);
+  bustConfigCaches_();
+  return { tags: result };
+}
+
+// Save Display Names only. Tag names are read-only and come from sync; this
+// writes the whole tab from the submitted rows (name + display), last-write-wins.
+// Rows with an empty name are ignored.
+function saveTagDisplayNames(rows) {
+  assertAdmin_();
+  rows = rows || [];
+  const out = [['Tag name', 'Display Name']];
+  rows.forEach(function(r) {
+    const name = String((r && r.name) || '').trim();
+    if (!name) return;
+    out.push([name, String((r && r.display) || '').trim()]);
+  });
+
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sheet = ss.getSheetByName('Tags');
+  if (!sheet) sheet = ss.insertSheet('Tags');
+  sheet.clearContents();
+  sheet.getRange(1, 1, out.length, 2).setValues(out);
+  bustConfigCaches_();
+  return { ok: true, count: out.length - 1 };
+}
+
+// Save the whole EventRules tab from the submitted rows, last-write-wins.
+//   Each row: { keyword, ticket, tag, billable }  (billable: true|false|null).
+// A row with an empty keyword is dropped (keyword is the match key). Billable is
+// written as 'yes' | 'no' | '' (blank = no opinion), matching getEventRules parsing.
+function saveEventRules(rows) {
+  assertAdmin_();
+  rows = rows || [];
+  const out = [['Title keyword', 'Ticket', 'Tag', 'Billable']];
+  rows.forEach(function(r) {
+    const kw = String((r && r.keyword) || '').trim();
+    if (!kw) return;
+    const ticket = String((r && r.ticket) || '').trim().toUpperCase();
+    const tag    = String((r && r.tag) || '').trim();
+    let bill = '';
+    if (r && r.billable === true)  bill = 'yes';
+    else if (r && r.billable === false) bill = 'no';
+    out.push([kw, ticket, tag, bill]);
+  });
+
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sheet = ss.getSheetByName('EventRules');
+  if (!sheet) sheet = ss.insertSheet('EventRules');
+  sheet.clearContents();
+  sheet.getRange(1, 1, out.length, 4).setValues(out);
+  bustConfigCaches_();
+  return { ok: true, count: out.length - 1 };
 }
 
 // ── Per-user, per-ticket remembered tag (PropertiesService) ──
@@ -914,6 +1102,116 @@ function importTimeEntries(payload) {
       clickupPost('/team/' + cfg.TEAM_ID + '/time_entries', body);
 
       // Remember the tag used for this ticket (only on success, only if tagged).
+      if (canonicalTag) {
+        if (tagMemory[ticket] !== canonicalTag) { tagMemory[ticket] = canonicalTag; memoryChanged = true; }
+      }
+
+      results.push({ csvRow: csvRow, ok: true, taskName: resolved.taskName });
+    } catch (e) {
+      results.push({ csvRow: csvRow, ok: false, error: e.message });
+    }
+  });
+
+  if (memoryChanged) setTicketTagMemory_(tagMemory);
+
+  return { ok: true, assigneeId: assigneeId, results: results };
+}
+
+// ── Week import (v1.17.0) ────────────────────────────────────
+//
+// Imports a whole displayed week in one pass. Mirrors importTimeEntries but:
+//   • the payload carries the week's Monday day-string (weekMonday) instead of
+//     a single dayString; each row's day is derived from its own start time;
+//   • the two-week bound (this week / last week) is checked once, server-side;
+//   • a row whose day falls outside the displayed week is failed per-row (into
+//     results) rather than aborting the whole import;
+//   • the 50-row cap now counts the whole week.
+// Self-only, tag whitelist, ticket resolution, and tag memory are unchanged.
+function importWeekTimeEntries(payload) {
+  const cfg    = getConfig();
+  const viewer = resolveViewer_();
+
+  if (viewer.state === 'no-email' || viewer.state === 'no-match') {
+    throw new Error('Access denied.');
+  }
+
+  const assigneeId = viewer.matchedMemberId;
+  if (!assigneeId) {
+    throw new Error('Your account is not a ClickUp member, so entries cannot be assigned to you.');
+  }
+
+  const weekMonday = String((payload && payload.weekMonday) || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekMonday)) throw new Error('Invalid import week.');
+
+  // Two-week bound (current or previous displayed week). Server-side guard;
+  // the disabled client button is only a convenience.
+  assertWeekInWindow_(weekMonday);
+
+  // The seven day-strings this import is allowed to write to.
+  const allowedDays = {};
+  weekDayStrings_(weekMonday).forEach(function(ds) { allowedDays[ds] = true; });
+
+  const validTags = getValidTagNames_(); // lc → canonical
+  const rows = (payload && payload.rows) || [];
+
+  // Hard cap: whole-week total (matches the client pre-check).
+  if (rows.length > 50) {
+    throw new Error('Too many rows for one import (' + rows.length + '). The maximum is 50 per week.');
+  }
+
+  const results = [];
+  const tagMemory = getTicketTagMemory(); // { ticketId: tagName }
+  let memoryChanged = false;
+
+  rows.forEach(function(row) {
+    const csvRow = row.csvRow;
+    try {
+      const title  = String(row.title || '').trim();
+      const ticket = String(row.ticket || '').trim().toUpperCase();
+      const startMs = Number(row.startMs);
+      const endMs   = Number(row.endMs);
+      const billable = !!row.billable;
+      const tag = String(row.tag || '').trim();
+
+      if (!title)  throw new Error('Missing title.');
+      if (!ticket) throw new Error('Missing ticket.');
+      if (!startMs || !endMs || endMs <= startMs) throw new Error('Invalid start/end.');
+
+      // Row must belong to the displayed week (configured zone). Out-of-window
+      // rows fail here, per-row, instead of aborting the whole import.
+      const rowDay = dayStringForMs_(startMs);
+      if (!allowedDays[rowDay]) {
+        throw new Error('Row is not in the week of ' + weekMonday + ' (falls on ' + rowDay + ').');
+      }
+
+      // Tag whitelist (hard).
+      let canonicalTag = null;
+      if (tag) {
+        const hit = validTags[tag.toLowerCase()];
+        if (!hit) throw new Error('Tag "' + tag + '" is not in the allowed list.');
+        canonicalTag = hit;
+      }
+
+      // Resolve custom ticket ID → internal task id.
+      const resolved = lookupTaskByCustomId(ticket); // throws if not found
+      const duration = endMs - startMs;
+
+      const body = {
+        tid:         resolved.taskId,
+        start:       String(startMs),
+        end:         String(endMs),
+        duration:    String(duration),
+        description: title,
+        billable:    billable,
+        assignee:    Number(assigneeId),
+      };
+      if (canonicalTag) {
+        body.tags = [{ name: canonicalTag }];
+        body.tag_action = 'replace';
+      }
+
+      clickupPost('/team/' + cfg.TEAM_ID + '/time_entries', body);
+
       if (canonicalTag) {
         if (tagMemory[ticket] !== canonicalTag) { tagMemory[ticket] = canonicalTag; memoryChanged = true; }
       }

@@ -166,6 +166,7 @@
   }
   .btn-refresh:hover { background: var(--border); color: var(--text); }
   .btn-refresh.loading { opacity: .4; pointer-events: none; }
+  .btn-settings.hidden { display: none; }
 
   /* ── Main ─────────────────────────────────────────────────── */
   main { flex: 1; overflow: hidden; position: relative; }
@@ -314,7 +315,9 @@
   .dev-summary .name { font-size: 16px; font-weight: 600; }
   .dev-summary .star-btn { font-size: 18px; }
   .dev-summary .email { font-size: 12px; color: var(--muted); }
-  .dev-summary .week-total { margin-left: auto; text-align: right; }
+  .dev-summary .week-total { margin-left: 14px; text-align: right; }
+  .dev-summary .btn-import-week { margin-left: auto; }
+  .dev-summary .btn-import-week.hidden { display: none; }
   .dev-summary .week-total .label {
     font-family: 'DM Mono', monospace;
     font-size: 10px;
@@ -805,6 +808,42 @@
   }
 
   .import-hint { color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+  /* Settings modal tabs + editor tables */
+  .settings-tabs {
+    display: flex; gap: 4px; padding: 10px 20px 0; border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .settings-tab {
+    background: none; border: none; border-bottom: 2px solid transparent;
+    color: var(--muted); font-family: 'DM Sans', sans-serif; font-size: 13px;
+    font-weight: 500; padding: 8px 14px; cursor: pointer; transition: color .15s, border-color .15s;
+  }
+  .settings-tab:hover { color: var(--text); }
+  .settings-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .set-table td { vertical-align: middle; }
+  .set-tagname { font-family: 'DM Mono', monospace; color: var(--text); white-space: nowrap; }
+  .set-display-input, .set-rule-kw, .set-rule-ticket {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 5px; padding: 5px 8px;
+    font-family: 'DM Sans', sans-serif; font-size: 12.5px;
+  }
+  .set-rule-ticket { font-family: 'DM Mono', monospace; }
+  .set-rule-tag, .set-rule-bill {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 5px; padding: 5px 8px; font-size: 12.5px;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .set-rule-del {
+    background: none; border: 1px solid var(--border); color: var(--muted);
+    border-radius: 5px; width: 26px; height: 26px; cursor: pointer; font-size: 15px; line-height: 1;
+  }
+  .set-rule-del:hover { border-color: var(--red); color: var(--red); }
+  .import-overlimit-note {
+    color: var(--yellow); background: rgba(255,193,7,.08);
+    border: 1px solid rgba(255,193,7,.35); border-radius: 6px;
+    padding: 8px 12px; font-size: 12.5px; line-height: 1.55; margin-bottom: 12px;
+  }
+  .import-overlimit-note strong { color: var(--text); }
   .import-hint code { color: var(--text); background: var(--surface2);
     padding: 1px 5px; border-radius: 4px; font-family: 'DM Mono', monospace; font-size: 11.5px; }
   .import-error { color: var(--red); font-size: 13px; white-space: pre-wrap; line-height: 1.6; }
@@ -824,6 +863,19 @@
   .csv-row.bill-no  td { background: var(--surface2); }
   .csv-selectall { cursor: pointer; }
   .csv-time { font-family: 'DM Mono', monospace; color: var(--muted); white-space: nowrap; }
+  .csv-day  { font-family: 'DM Mono', monospace; color: var(--muted); white-space: nowrap; font-size: 11px; }
+  /* Day-group header rows in the week import */
+  .csv-day-group { cursor: pointer; user-select: none; }
+  .csv-day-group td {
+    background: var(--surface2); padding: 7px 8px;
+    border-bottom: 1px solid var(--border); border-top: 1px solid var(--border);
+  }
+  .csv-day-group:hover td { background: var(--surface3, #1a1f2b); }
+  .csv-day-caret { display: inline-block; width: 14px; color: var(--muted); font-size: 10px; }
+  .csv-day-name { font-weight: 600; color: var(--text); letter-spacing: .02em; }
+  .csv-day-tally { margin-left: 10px; color: var(--muted); font-size: 11px;
+    font-family: 'DM Mono', monospace; }
+  .csv-row.day-collapsed { display: none; }
   .csv-title-input, .csv-ticket-input {
     background: var(--surface2); border: 1px solid var(--border); color: var(--text);
     border-radius: 5px; padding: 4px 6px; font-size: 12.5px; width: 100%;
@@ -918,6 +970,9 @@
         <button id="btnAll"  class="active" onclick="setView('all')">All</button>
         <button id="btnFavs"             onclick="setView('favs')">⭐ Favorites</button>
       </div>
+      <button class="btn-refresh btn-settings hidden" id="btnSettings" onclick="openSettings()" title="Settings">
+        <span>⚙</span> Settings
+      </button>
       <button class="btn-refresh" id="btnRefresh" onclick="handleRefresh()">
         <span>↺</span> Refresh
       </button>
@@ -969,6 +1024,7 @@
 
 <!-- CSV import -->
 <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none" />
+<input type="file" id="csvWeekFileInput" accept=".csv,text/csv" style="display:none" />
 <div id="importModal" class="import-modal hidden">
   <div class="import-dialog">
     <div class="import-head">
@@ -980,6 +1036,25 @@
     <div class="import-lock hidden" id="importLock">
       <div class="spinner"></div>
       <div class="import-lock-text" id="importLockText">Importing…</div>
+    </div>
+  </div>
+</div>
+
+<div id="settingsModal" class="import-modal hidden">
+  <div class="import-dialog">
+    <div class="import-head">
+      <span class="import-title">Settings</span>
+      <button class="panel-close" onclick="closeSettings()">×</button>
+    </div>
+    <div class="settings-tabs">
+      <button class="settings-tab active" id="stabTags" onclick="showSettingsTab('tags')">Tags</button>
+      <button class="settings-tab" id="stabRules" onclick="showSettingsTab('rules')">Event Rules</button>
+    </div>
+    <div class="import-body" id="settingsBody"></div>
+    <div class="import-foot" id="settingsFoot"></div>
+    <div class="import-lock hidden" id="settingsLock">
+      <div class="spinner"></div>
+      <div class="import-lock-text" id="settingsLockText">Saving…</div>
     </div>
   </div>
 </div>
@@ -1030,6 +1105,13 @@ google.script.run.withSuccessHandler(ctx => {
     // If a day panel is already open, re-evaluate the import button now that
     // we know the viewer's identity (boot is async).
     if (state.selectedDayKey != null) updateImportButton();
+    // Same for the week button, which only needs the time screen to be shown.
+    if (state.screen === 'time' && state.weekData) updateWeekImportButton();
+    // Settings is admin-only; reveal the button once we know the viewer is admin.
+    if (ctx.isAdmin) {
+      const sb = document.getElementById('btnSettings');
+      if (sb) sb.classList.remove('hidden');
+    }
   }
 }).getViewerContext();
 
@@ -1233,11 +1315,15 @@ function renderTimeScreen() {
         </div>
         <div class="email">${esc(m.email)}</div>
       </div>
+      <button class="btn-import btn-import-week hidden" id="btnImportWeek"
+        onclick="openWeekImportPicker()" title="Import a whole week from CSV">⬆ Import week</button>
       <div class="week-total">
         <div class="label">Week Total</div>
         <div class="value ${totalColorClass(totalHrs, data.targets.week)}">${totalHrs.toFixed(1)}h</div>
       </div>
     </div>`;
+
+  updateWeekImportButton();
 
   // Table head
   const head = document.getElementById('tableHead');
@@ -1742,6 +1828,44 @@ function updateImportButton() {
   btn.classList.toggle('hidden', !show);
 }
 
+// Monday (YYYY-MM-DD) of the week containing a YYYY-MM-DD. Fixed UTC anchor —
+// no DST drift. Twin of the backend mondayOfDayString_.
+function mondayOfDayStringFE(dayString) {
+  const d = new Date(dayString + 'T00:00:00Z');
+  const dow = d.getUTCDay();
+  const diff = (dow === 0) ? -6 : 1 - dow;
+  d.setUTCDate(d.getUTCDate() + diff);
+  return d.toISOString().slice(0, 10);
+}
+
+function addDaysToDayStringFE(dayString, n) {
+  const d = new Date(dayString + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// The displayed week's Monday (configured-zone YYYY-MM-DD), from weekStartMs.
+function displayedWeekMonday() {
+  return panelDayString(state.weekStartMs, 0);
+}
+
+// Week import is allowed for the current and previous displayed week only.
+// Twin of the backend assertWeekInWindow_ — no admin exemption by design.
+function weekInImportWindow() {
+  const todayStr   = dayStringForMs(Date.now());
+  const thisMonday = mondayOfDayStringFE(todayStr);
+  const lastMonday = addDaysToDayStringFE(thisMonday, -7);
+  const wk = displayedWeekMonday();
+  return wk === thisMonday || wk === lastMonday;
+}
+
+function updateWeekImportButton() {
+  const btn = document.getElementById('btnImportWeek');
+  if (!btn) return;
+  const show = viewingOwnTimesheet() && weekInImportWindow();
+  btn.classList.toggle('hidden', !show);
+}
+
 // ── CSV parsing (ported from the GCal→ClickUp extension) ─────
 const CSV_HEADER_KEYWORDS = ['title', 'start', 'end', 'ticket', 'billable', 'tag'];
 
@@ -1861,7 +1985,120 @@ document.getElementById('csvFileInput').addEventListener('change', async functio
   }
 });
 
-// Import whitelist (canonical valid tag names) — cached for the session.
+// ── Week import (v1.17.0) ────────────────────────────────────
+// Separate entry point from the day import. Reuses the preview machinery via a
+// mode flag on state.csv; the day import path is left untouched.
+function openWeekImportPicker() {
+  if (!viewingOwnTimesheet()) { showToast('You can only import your own time.', true); return; }
+  if (!weekInImportWindow()) {
+    showToast('Week import is only available for the current and previous week.', true);
+    return;
+  }
+  const inp = document.getElementById('csvWeekFileInput');
+  inp.value = '';
+  inp.click();
+}
+
+document.getElementById('csvWeekFileInput').addEventListener('change', async function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const weekMonday = displayedWeekMonday();
+  const weekDays = [];
+  for (let i = 0; i < 7; i++) weekDays.push(addDaysToDayStringFE(weekMonday, i));
+  const weekDaySet = {};
+  weekDays.forEach(d => { weekDaySet[d] = true; });
+  try {
+    const text = await file.text();
+    const parsed = parseCSVText(text);
+    if (parsed.error) { openImportModalError(parsed.error, weekLabelForModal(weekMonday)); return; }
+
+    // Keep only rows falling within the displayed week (configured zone).
+    const weekRows = parsed.rows.filter(r => weekDaySet[dayStringForMs(r.startMs)]);
+    showToast('Parsed ' + parsed.rows.length + ' rows, ' + weekRows.length + ' in the week of ' + weekMonday, false);
+
+    ensureTags();
+    ensureImportData(() => openWeekImportModalPreview(weekRows, weekMonday));
+  } catch (err) {
+    openImportModalError('CSV error: ' + err.message, weekLabelForModal(weekMonday));
+  }
+});
+
+// A short "Mon DD – Sun DD" label for the modal title.
+function weekLabelForModal(weekMonday) {
+  const s = new Date(weekMonday + 'T00:00:00Z');
+  const e = new Date(addDaysToDayStringFE(weekMonday, 6) + 'T00:00:00Z');
+  const fmt = d => d.toLocaleDateString('en-US', { month:'short', day:'numeric', timeZone:'UTC' });
+  return fmt(s) + ' – ' + fmt(e);
+}
+
+// Week twin of openImportModalPreview. Same per-row logic (cleanTitle, ticket
+// extraction, EventRules/TagRules/memory precedence), plus a mode flag and the
+// week bounds so the shared render/import code knows this is a week import.
+function openWeekImportModalPreview(weekRows, weekMonday) {
+  if (!weekRows.length) {
+    openImportModalError('No entries in this file for the week of ' + weekMonday + '.', weekLabelForModal(weekMonday));
+    return;
+  }
+
+  // Existing entries across the whole displayed week (for overlap detection).
+  const weekDaySet = {};
+  for (let i = 0; i < 7; i++) weekDaySet[addDaysToDayStringFE(weekMonday, i)] = true;
+  const existing = (state.weekData && state.weekData.entries || [])
+    .filter(e => weekDaySet[dayStringForMs(e.start)]);
+
+  const items = weekRows.map(r => {
+    let ticket = (r.ticket || '').trim().toUpperCase();
+    if (!ticket) ticket = extractTicketFromTitle(r.title);
+    const title = cleanTitle(r.title);
+
+    const rule = matchEventRule(title);
+    if (rule && !ticket && rule.ticket) ticket = rule.ticket;
+
+    let tag = r.tag && r.tag.trim() ? r.tag.trim() : '';
+    if (!tag && rule && rule.tag && tagIsValid(rule.tag)) tag = rule.tag;
+    if (!tag) tag = suggestTag(title, ticket);
+
+    let billable = r.billable;
+    if (!r.hasBillable && rule && rule.billable !== null && rule.billable !== undefined) {
+      billable = rule.billable;
+    }
+
+    return {
+      csvRow: r.csvRow,
+      title:  title,
+      ticket: ticket,
+      tag:    tag,
+      billable: billable,
+      startMs: r.startMs,
+      endMs:  r.endMs,
+      dayString: dayStringForMs(r.startMs),  // week import: per-row day (for the Day column)
+      include: true,
+      overLimit: false,                       // set below for the oldest rows past the 50 cap
+      result: null,
+      resolveStatus: (ticket && ticket.trim()) ? 'pending' : 'empty',
+      taskName: '',
+    };
+  });
+
+  // Oldest-first within the week so days read top-to-bottom.
+  items.sort((a, b) => a.startMs - b.startMs);
+
+  // 50-row cap: keep the 50 LATEST rows eligible; mark the oldest overflow as
+  // over-limit so they're shown but blocked (grayed, unticked). Decided once by
+  // position — not by importability — so the cap doesn't reshuffle while editing.
+  const overflow = Math.max(0, items.length - WEEK_ROW_CAP);
+  for (let i = 0; i < overflow; i++) items[i].overLimit = true; // oldest first
+
+  computeStatuses(items, existing);
+  // Over-limit rows aren't hard-blocked, so computeStatuses re-included them —
+  // deselect them here so the default selection respects the 50-row cap.
+  items.forEach(it => { if (it.overLimit) it.include = false; });
+  state.csv = { mode: 'week', weekMonday, dayString: weekLabelForModal(weekMonday), items, existing, overflow: overflow };
+  renderImportPreview();
+  resolveAllTickets();
+}
+
+
 // Load everything the preview needs: full whitelist, offered (Display-Name)
 // tags, keyword rules, and this user's remembered per-ticket tags.
 function ensureImportData(done) {
@@ -2113,6 +2350,26 @@ function rowBlocked(it) {
   return false;
 }
 
+// Over-limit rows are a SOFT cap, not a hard block: they're auto-deselected at
+// build time and can be ticked back in only while there's room under the cap.
+// rowBlocked stays "can never import"; the cap is enforced separately on toggle.
+var WEEK_ROW_CAP = 50;
+function selectedImportableCount() {
+  if (!state.csv) return 0;
+  return state.csv.items.filter(it => it.include && !rowBlocked(it)).length;
+}
+function capReached() {
+  return state.csv && state.csv.mode === 'week' && selectedImportableCount() >= WEEK_ROW_CAP;
+}
+
+// A row's include checkbox is disabled when the row is hard-blocked, OR it's an
+// unticked over-limit row and the cap is already full (no room to swap it in).
+function rowChkDisabled(it) {
+  if (rowBlocked(it)) return true;
+  if (it.overLimit && !it.include && capReached()) return true;
+  return false;
+}
+
 function computeStatuses(items, existing) {
   items.forEach((it, idx) => {
     it.badtag = !tagIsValid(it.tag);
@@ -2159,6 +2416,7 @@ function badgeFor(it) {
       ? '<span class="csv-badge ok">imported</span>'
       : '<span class="csv-badge failed" title="' + esc(it.result.error || '') + '">failed</span>';
   }
+  if (it.overLimit && !it.include) return '<span class="csv-badge badtag" title="Past the 50-row limit for one week — this row (one of the oldest) is deselected. Untick a newer row to make room, then tick this one.">over limit</span>';
   if (it.badTicket)               return '<span class="csv-badge badtag">bad ticket</span>';
   if (it.resolveStatus === 'notfound') return '<span class="csv-badge badtag">not found</span>';
   if (it.badtag)                  return '<span class="csv-badge badtag">bad tag</span>';
@@ -2180,15 +2438,48 @@ function renderImportPreview() {
   document.querySelectorAll('body > .csv-ticket-dd').forEach(dd => dd.remove());
   document.querySelectorAll('body > .tag-dd-menu').forEach(m => closeTagMenu(m));
   const { dayString, items } = state.csv;
-  document.getElementById('importTitle').textContent = 'Import CSV — ' + dayString;
+  const isWeek = state.csv.mode === 'week';
+  // Week mode groups rows under day-header rows instead of a per-row Day column,
+  // so the data rows have the SAME column count as day mode. The cell-update
+  // helpers key their offset off this flag, so there's no per-mode drift.
+  state.csv.hasDayCol = false;
+  if (isWeek && !state.csv.collapsedDays) state.csv.collapsedDays = {};
+  document.getElementById('importTitle').textContent =
+    (isWeek ? 'Import week — ' : 'Import CSV — ') + dayString;
+
+  // Precompute per-day tallies for the group headers (week mode).
+  const dayTally = {};
+  if (isWeek) {
+    items.forEach(it => {
+      const d = it.dayString;
+      if (!dayTally[d]) dayTally[d] = { total: 0, selected: 0, ms: it.startMs };
+      dayTally[d].total++;
+      if (it.include && !rowBlocked(it)) dayTally[d].selected++;
+    });
+  }
 
   let rowsHtml = '';
+  let lastDay = null;
   items.forEach((it, i) => {
-    const blocked = rowBlocked(it);
+    // Emit a day-header row when the day changes (items are sorted oldest-first).
+    if (isWeek && it.dayString !== lastDay) {
+      lastDay = it.dayString;
+      const t = dayTally[it.dayString];
+      const collapsed = !!state.csv.collapsedDays[it.dayString];
+      rowsHtml += `<tr class="csv-day-group${collapsed ? ' collapsed' : ''}" data-day="${esc(it.dayString)}">
+        <td colspan="8">
+          <span class="csv-day-caret">${collapsed ? '▶' : '▼'}</span>
+          <span class="csv-day-name">${esc(groupDayLabel(it.startMs))}</span>
+          <span class="csv-day-tally">${t.selected} of ${t.total} selected</span>
+        </td>
+      </tr>`;
+    }
+
     const cls = rowClassFor(it);
-    const disabledChk = blocked ? 'disabled' : '';
+    const collapsedRow = (isWeek && state.csv.collapsedDays[it.dayString]) ? ' day-collapsed' : '';
+    const disabledChk = rowChkDisabled(it) ? 'disabled' : '';
     const ticketBad = it.badTicket || it.resolveStatus === 'notfound';
-    rowsHtml += `<tr class="${cls}" data-i="${i}">
+    rowsHtml += `<tr class="${cls}${collapsedRow}" data-i="${i}" data-day="${esc(it.dayString || '')}">
       <td><input type="checkbox" class="csv-inc" data-i="${i}" ${it.include ? 'checked' : ''} ${disabledChk} /></td>
       <td class="csv-time">${esc(fmtHM(it.startMs))}–${esc(fmtHM(it.endMs))}<br><span style="opacity:.6">${esc(fmtDur(it.endMs - it.startMs))}</span></td>
       <td><input class="csv-title-input" data-i="${i}" value="${esc(it.title)}" /></td>
@@ -2203,12 +2494,23 @@ function renderImportPreview() {
     </tr>`;
   });
 
+  const overflowNote = (isWeek && state.csv.overflow)
+    ? `<div class="import-overlimit-note">⚠ ${state.csv.items.length} rows in this week — the limit is 50 per import.
+       The <strong>oldest ${state.csv.overflow}</strong> ${state.csv.overflow === 1 ? 'row is' : 'rows are'}
+       marked <em>over limit</em> and won't import. To swap one in, untick a newer row, then tick it.</div>`
+    : '';
+
+  const hint = isWeek
+    ? `Rows for the week of <code>${esc(state.csv.weekMonday)}</code> only, grouped by day — click a day to collapse it.
+       Rows that overlap an existing entry or another row, have an unresolved ticket, or use a tag not in the
+       allowed list are blocked and can't be imported. Entries import to <strong>your own</strong> timesheet.`
+    : `Rows for <code>${esc(dayString)}</code> only. Rows that overlap an existing entry or
+       another row, have an unresolved ticket, or use a tag not in the allowed list are
+       blocked and can't be imported. Entries import to <strong>your own</strong> timesheet.`;
+
   document.getElementById('importBody').innerHTML =
-    `<div class="import-hint" style="margin-bottom:12px">
-      Rows for <code>${esc(dayString)}</code> only. Rows that overlap an existing entry or
-      another row, have an unresolved ticket, or use a tag not in the allowed list are
-      blocked and can't be imported. Entries import to <strong>your own</strong> timesheet.
-    </div>
+    overflowNote +
+    `<div class="import-hint" style="margin-bottom:12px">${hint}</div>
     <table class="csv-table">
       <thead><tr>
         <th><input type="checkbox" class="csv-selectall" id="csvSelectAll" title="Select/deselect all importable rows" /></th><th>Time</th><th>Title (→ description)</th><th>Ticket</th><th>Task</th><th>Tag</th><th>Bill</th><th>Status</th>
@@ -2222,13 +2524,48 @@ function renderImportPreview() {
   document.getElementById('importModal').classList.remove('hidden');
 }
 
+// "Mon 31" style label for a row's day, used only in the week-import preview.
+// "Tuesday, Sep 1" style label for a day-group header in the week import.
+function groupDayLabel(ms) {
+  const d = shiftedDate(ms);
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const mons = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return days[d.getUTCDay()] + ', ' + mons[d.getUTCMonth()] + ' ' + d.getUTCDate();
+}
+
 function wireImportPreview() {
   const body = document.getElementById('importBody');
+
+  // Day-group headers (week mode): click to collapse/expand that day. Rows stay
+  // in the DOM and stay selected — only their visibility changes — so the footer
+  // counter and the 50-row cap are unaffected by collapsing.
+  body.querySelectorAll('.csv-day-group').forEach(hdr => {
+    hdr.addEventListener('click', () => {
+      const day = hdr.dataset.day;
+      const now = !state.csv.collapsedDays[day];
+      state.csv.collapsedDays[day] = now;
+      hdr.classList.toggle('collapsed', now);
+      const caret = hdr.querySelector('.csv-day-caret');
+      if (caret) caret.textContent = now ? '▶' : '▼';
+      body.querySelectorAll('tr[data-i][data-day="' + day + '"]').forEach(tr => {
+        tr.classList.toggle('day-collapsed', now);
+      });
+    });
+  });
+
   body.querySelectorAll('.csv-inc').forEach(cb => {
     cb.addEventListener('change', () => {
-      const it = state.csv.items[+cb.dataset.i];
+      const i = +cb.dataset.i;
+      const it = state.csv.items[i];
+      // Soft-cap guard: refuse a tick that would exceed the 50-row week cap.
+      if (cb.checked && state.csv.mode === 'week' && !it.include && capReached()) {
+        cb.checked = false;
+        showToast('That would exceed the 50-row limit. Untick another row first.', true);
+        return;
+      }
       it.include = cb.checked;
-      updateImportRowClass(+cb.dataset.i);
+      updateImportRowClass(i);
+      syncOverLimitChecks();
       renderImportFoot();
     });
   });
@@ -2325,16 +2662,53 @@ function wireImportPreview() {
     selectAll.addEventListener('change', () => {
       const on = selectAll.checked;
       state.csv.items.forEach((it, i) => {
-        if (rowBlocked(it)) return; // only selectable rows
+        if (rowBlocked(it)) return;      // only selectable rows
+        if (it.overLimit && on) return;  // don't auto-tick overflow past the cap
         it.include = on;
         const cb = body.querySelector('.csv-inc[data-i="' + i + '"]');
         if (cb) cb.checked = on;
         updateImportRowClass(i);
       });
+      syncOverLimitChecks();
       renderImportFoot();
     });
   }
   syncSelectAll();
+}
+
+// Re-evaluate the enabled/disabled state of every over-limit row's checkbox.
+// Called after the selected count changes: an over-limit row is tickable only
+// while there's room under the 50-row cap. Week mode with overflow only.
+function syncOverLimitChecks() {
+  if (!state.csv || state.csv.mode !== 'week' || !state.csv.overflow) return;
+  const body = document.getElementById('importBody');
+  if (!body) return;
+  state.csv.items.forEach((it, i) => {
+    if (!it.overLimit) return;
+    const cb = body.querySelector('.csv-inc[data-i="' + i + '"]');
+    if (cb) cb.disabled = rowChkDisabled(it);
+  });
+}
+
+// Refresh the "X of Y selected" tally on each day-group header (week mode).
+// Cheap DOM text update, called alongside the footer whenever selection changes.
+function updateDayTallies() {
+  if (!state.csv || state.csv.mode !== 'week') return;
+  const body = document.getElementById('importBody');
+  if (!body) return;
+  const tally = {};
+  state.csv.items.forEach(it => {
+    const d = it.dayString;
+    if (!tally[d]) tally[d] = { total: 0, selected: 0 };
+    tally[d].total++;
+    if (it.include && !rowBlocked(it)) tally[d].selected++;
+  });
+  body.querySelectorAll('.csv-day-group').forEach(hdr => {
+    const t = tally[hdr.dataset.day];
+    if (!t) return;
+    const el = hdr.querySelector('.csv-day-tally');
+    if (el) el.textContent = t.selected + ' of ' + t.total + ' selected';
+  });
 }
 
 // Reflect the current selection in the header select-all checkbox: checked when
@@ -2343,11 +2717,12 @@ function wireImportPreview() {
 function syncSelectAll() {
   const el = document.getElementById('csvSelectAll');
   if (!el || !state.csv) return;
-  const selectable = state.csv.items.filter(it => !rowBlocked(it));
+  const selectable = state.csv.items.filter(it => !rowBlocked(it) && !it.overLimit);
   const on = selectable.filter(it => it.include).length;
   el.disabled = selectable.length === 0;
   el.checked = selectable.length > 0 && on === selectable.length;
   el.indeterminate = on > 0 && on < selectable.length;
+  syncOverLimitChecks();
 }
 
 // ── Ticket search dropdown (per row) ─────────────────────────
@@ -2489,13 +2864,14 @@ function updateImportRowTask(i) {
   const tr = document.querySelector('#importBody tr[data-i="' + i + '"]');
   if (!tr) return;
   const it = state.csv.items[i];
-  const cell = tr.children[4]; // Task column
+  const off = (state.csv && state.csv.hasDayCol) ? 1 : 0; // +1 only if a Day column is rendered
+  const cell = tr.children[4 + off]; // Task column
   if (cell) cell.innerHTML = taskCellHtml(it);
   // Reflect not-found on the ticket input styling too.
   const tk = tr.querySelector('.csv-ticket-input');
   if (tk) tk.classList.toggle('invalid', it.badTicket || it.resolveStatus === 'notfound');
   // Tag field is only usable once the ticket resolves to a real task.
-  const tagCell = tr.children[5]; // Tag column
+  const tagCell = tr.children[5 + off]; // Tag column
   if (tagCell) {
     const disabled = it.resolveStatus !== 'found';
     tagCell.classList.toggle('tag-disabled', disabled);
@@ -2512,10 +2888,11 @@ function updateImportRowBadge(i) {
   const tr = document.querySelector('#importBody tr[data-i="' + i + '"]');
   if (!tr) return;
   const it = state.csv.items[i];
-  const cell = tr.children[7]; // Status column (shifted by the new Task column)
+  const off = (state.csv && state.csv.hasDayCol) ? 1 : 0; // +1 only if a Day column is rendered
+  const cell = tr.children[7 + off]; // Status column (shifted by the new Task column)
   if (cell) cell.innerHTML = badgeFor(it);
   const chk = tr.querySelector('.csv-inc');
-  if (chk) { chk.disabled = rowBlocked(it); chk.checked = it.include; }
+  if (chk) { chk.disabled = rowChkDisabled(it); chk.checked = it.include; }
 }
 
 // Full class string for an import row: block/exclude state + billable tint.
@@ -2530,7 +2907,10 @@ function updateImportRowClass(i) {
   const tr = document.querySelector('#importBody tr[data-i="' + i + '"]');
   if (!tr) return;
   const it = state.csv.items[i];
-  tr.className = rowClassFor(it);
+  // Preserve collapse state: rowClassFor doesn't know about day grouping, and
+  // resolution write-backs call this on rows inside collapsed days.
+  const collapsed = tr.classList.contains('day-collapsed');
+  tr.className = rowClassFor(it) + (collapsed ? ' day-collapsed' : '');
 }
 
 function renderImportFoot() {
@@ -2548,6 +2928,7 @@ function renderImportFoot() {
   const btn = document.getElementById('btnDoImport');
   if (btn) btn.addEventListener('click', runImport);
   syncSelectAll();
+  updateDayTallies();
 }
 
 function setImportLocked(locked, text) {
@@ -2563,24 +2944,32 @@ function setImportLocked(locked, text) {
 }
 
 function runImport() {
-  const { dayString, items } = state.csv;
-  const toImport = items.filter(it => it.include && !rowBlocked(it));
+  const { items } = state.csv;
+  const isWeek = state.csv.mode === 'week';
+  let toImport = items.filter(it => it.include && !rowBlocked(it));
   if (!toImport.length) return;
+
+  // Defensive backstop: the UI already caps week selections at 50, but if the
+  // count ever slips past (e.g. async resolution timing), keep the 50 LATEST so
+  // the whole batch isn't rejected by the server's hard cap.
+  if (isWeek && toImport.length > WEEK_ROW_CAP) {
+    toImport = toImport.slice().sort((a, b) => a.startMs - b.startMs).slice(-WEEK_ROW_CAP);
+    showToast('Selection exceeded 50; importing the 50 most recent.', true);
+  }
 
   const btn = document.getElementById('btnDoImport');
   if (btn) { btn.disabled = true; btn.textContent = 'Importing…'; }
   setImportLocked(true, 'Importing ' + toImport.length + ' entr' + (toImport.length === 1 ? 'y' : 'ies') + '…');
 
-  const payload = {
-    dayString,
-    rows: toImport.map(it => ({
-      csvRow: it.csvRow, title: it.title, ticket: it.ticket,
-      tag: it.tag, billable: it.billable, startMs: it.startMs, endMs: it.endMs,
-    })),
-  };
+  const rows = toImport.map(it => ({
+    csvRow: it.csvRow, title: it.title, ticket: it.ticket,
+    tag: it.tag, billable: it.billable, startMs: it.startMs, endMs: it.endMs,
+  }));
+  const payload = isWeek
+    ? { weekMonday: state.csv.weekMonday, rows }
+    : { dayString: state.csv.dayString, rows };
 
-  google.script.run
-    .withSuccessHandler(resp => {
+  const onSuccess = resp => {
       const byRow = {};
       (resp.results || []).forEach(r => { byRow[r.csvRow] = r; });
       items.forEach(it => { if (byRow[it.csvRow]) it.result = byRow[it.csvRow]; });
@@ -2595,18 +2984,20 @@ function runImport() {
       const ok = (resp.results || []).filter(r => r.ok).length;
       const fail = (resp.results || []).length - ok;
       showToast('Imported ' + ok + (fail ? ', ' + fail + ' failed' : '') + '.', fail > 0);
-      // Re-render preview with result badges; refresh the week/panel underneath.
       items.forEach((it, i) => { updateImportRowBadge(i); updateImportRowClass(i); });
       renderImportFoot();
       setImportLocked(false);
       refreshUnderlyingDay();
-    })
-    .withFailureHandler(err => {
+  };
+  const onFailure = err => {
       if (btn) { btn.disabled = false; btn.textContent = 'Import ' + toImport.length; }
       setImportLocked(false);
       showToast('Import failed: ' + err.message, true);
-    })
-    .importTimeEntries(payload);
+  };
+
+  const runner = google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure);
+  if (isWeek) runner.importWeekTimeEntries(payload);
+  else        runner.importTimeEntries(payload);
 }
 
 // After import, reload the week so the heatmap + open panel reflect new entries.
@@ -3029,6 +3420,185 @@ function showToast(msg, isErr) {
   el.className = 'show' + (isErr ? ' err' : '');
   clearTimeout(_toastTimer);
   _toastTimer = setTimeout(() => { el.className = ''; }, 4000);
+}
+// ── Settings panel (admin-only) ──────────────────────────────
+// Edits the Tags (display names + sync) and EventRules tabs, writing back to
+// the config Sheet via admin-gated server endpoints. Server re-checks admin on
+// every call; the hidden button is never trusted.
+var settingsState = { tab: 'tags', tags: [], eventRules: [], tagOptions: [], loaded: false };
+
+function openSettings() {
+  if (!(state.viewer && state.viewer.isAdmin)) return; // client-side courtesy; server enforces
+  settingsState.tab = 'tags';
+  document.getElementById('settingsModal').classList.remove('hidden');
+  setSettingsLocked(true, 'Loading…');
+  google.script.run
+    .withSuccessHandler(data => {
+      settingsState.tags = data.tags || [];
+      settingsState.eventRules = data.eventRules || [];
+      settingsState.tagOptions = data.tagOptions || [];
+      settingsState.loaded = true;
+      setSettingsLocked(false);
+      showSettingsTab('tags');
+    })
+    .withFailureHandler(err => {
+      setSettingsLocked(false);
+      showToast('Could not load settings: ' + err.message, true);
+      closeSettings();
+    })
+    .getSettingsData();
+}
+
+function closeSettings() {
+  document.getElementById('settingsModal').classList.add('hidden');
+}
+
+function showSettingsTab(tab) {
+  settingsState.tab = tab;
+  document.getElementById('stabTags').classList.toggle('active', tab === 'tags');
+  document.getElementById('stabRules').classList.toggle('active', tab === 'rules');
+  if (tab === 'tags') renderSettingsTags();
+  else renderSettingsRules();
+}
+
+// ---- Tags tab ----
+function renderSettingsTags() {
+  const rows = settingsState.tags.map((t, i) => `
+    <tr>
+      <td class="set-tagname">${esc(t.name)}</td>
+      <td><input class="set-display-input" data-i="${i}" value="${esc(t.display || '')}"
+           placeholder="(hidden from dropdown)" /></td>
+    </tr>`).join('');
+  document.getElementById('settingsBody').innerHTML =
+    `<div class="import-hint" style="margin-bottom:12px">
+      Tag names come from ClickUp — use <strong>Sync</strong> to refresh the list. Only tags with a
+      <strong>Display Name</strong> appear in the import dropdown. Editing here is safe: names can't be
+      changed or deleted, only their display label.
+     </div>
+     <table class="csv-table set-table">
+       <thead><tr><th>Tag (from ClickUp)</th><th>Display Name</th></tr></thead>
+       <tbody>${rows || '<tr><td colspan="2" style="opacity:.6">No tags yet — click Sync.</td></tr>'}</tbody>
+     </table>`;
+  document.getElementById('settingsBody').querySelectorAll('.set-display-input').forEach(inp => {
+    inp.addEventListener('input', () => { settingsState.tags[+inp.dataset.i].display = inp.value; });
+  });
+  document.getElementById('settingsFoot').innerHTML =
+    `<button class="btn-import-cancel" onclick="syncSettingsTags()">↻ Sync from ClickUp</button>
+     <span style="flex:1"></span>
+     <button class="btn-import-cancel" onclick="closeSettings()">Close</button>
+     <button class="btn-do-import" onclick="saveSettingsTags()">Save display names</button>`;
+}
+
+function syncSettingsTags() {
+  setSettingsLocked(true, 'Syncing from ClickUp…');
+  google.script.run
+    .withSuccessHandler(data => {
+      settingsState.tags = data.tags || [];
+      // Refresh dropdown options too (only tags with a display name).
+      settingsState.tagOptions = settingsState.tags
+        .filter(t => t.display).map(t => t.name).sort((a, b) => a.localeCompare(b));
+      setSettingsLocked(false);
+      renderSettingsTags();
+      showToast('Synced ' + settingsState.tags.length + ' tags from ClickUp.', false);
+    })
+    .withFailureHandler(err => { setSettingsLocked(false); showToast('Sync failed: ' + err.message, true); })
+    .syncTagsFromClickUp();
+}
+
+function saveSettingsTags() {
+  setSettingsLocked(true, 'Saving…');
+  google.script.run
+    .withSuccessHandler(res => {
+      setSettingsLocked(false);
+      // Recompute dropdown options from the saved display names.
+      settingsState.tagOptions = settingsState.tags
+        .filter(t => t.display).map(t => t.name).sort((a, b) => a.localeCompare(b));
+      showToast('Saved ' + res.count + ' tags.', false);
+    })
+    .withFailureHandler(err => { setSettingsLocked(false); showToast('Save failed: ' + err.message, true); })
+    .saveTagDisplayNames(settingsState.tags);
+}
+
+// ---- Event Rules tab ----
+function billableLabel(b) { return b === true ? 'Billable' : b === false ? 'Non-billable' : 'No opinion'; }
+
+function renderSettingsRules() {
+  const opts = settingsState.tagOptions;
+  const rows = settingsState.eventRules.map((r, i) => {
+    // Tag dropdown: valid options + preserve a now-missing tag as a marked option.
+    let tagOpts = '<option value="">(none)</option>';
+    const has = opts.indexOf(r.tag) !== -1;
+    if (r.tag && !has) tagOpts += `<option value="${esc(r.tag)}" selected>⚠ ${esc(r.tag)} (missing)</option>`;
+    opts.forEach(o => { tagOpts += `<option value="${esc(o)}"${o === r.tag ? ' selected' : ''}>${esc(o)}</option>`; });
+    const bsel = b => (r.billable === b ? ' selected' : '');
+    return `<tr>
+      <td><input class="set-rule-kw" data-i="${i}" value="${esc(r.keyword)}" placeholder="keyword in title" /></td>
+      <td><input class="set-rule-ticket" data-i="${i}" value="${esc(r.ticket || '')}" placeholder="CTK-1234" /></td>
+      <td><select class="set-rule-tag" data-i="${i}">${tagOpts}</select></td>
+      <td><select class="set-rule-bill" data-i="${i}">
+        <option value="null"${r.billable === null ? ' selected' : ''}>No opinion</option>
+        <option value="true"${bsel(true)}>Billable</option>
+        <option value="false"${bsel(false)}>Non-billable</option>
+      </select></td>
+      <td><button class="set-rule-del" data-i="${i}" title="Delete rule">×</button></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('settingsBody').innerHTML =
+    `<div class="import-hint" style="margin-bottom:12px">
+      On CSV import, the first rule whose <strong>keyword</strong> appears in the cleaned title fills in the
+      ticket, tag, and billable — but an explicit value in the CSV always wins. The tag list shows only tags
+      that have a Display Name.
+     </div>
+     <table class="csv-table set-table">
+       <thead><tr><th>Title keyword</th><th>Ticket</th><th>Tag</th><th>Billable</th><th></th></tr></thead>
+       <tbody>${rows || '<tr><td colspan="5" style="opacity:.6">No rules yet — add one below.</td></tr>'}</tbody>
+     </table>
+     <button class="btn-import-cancel" style="margin-top:10px" onclick="addSettingsRule()">+ Add rule</button>`;
+
+  const body = document.getElementById('settingsBody');
+  body.querySelectorAll('.set-rule-kw').forEach(inp =>
+    inp.addEventListener('input', () => { settingsState.eventRules[+inp.dataset.i].keyword = inp.value; }));
+  body.querySelectorAll('.set-rule-ticket').forEach(inp =>
+    inp.addEventListener('input', () => { settingsState.eventRules[+inp.dataset.i].ticket = inp.value.toUpperCase(); }));
+  body.querySelectorAll('.set-rule-tag').forEach(sel =>
+    sel.addEventListener('change', () => { settingsState.eventRules[+sel.dataset.i].tag = sel.value; }));
+  body.querySelectorAll('.set-rule-bill').forEach(sel =>
+    sel.addEventListener('change', () => {
+      const v = sel.value;
+      settingsState.eventRules[+sel.dataset.i].billable = (v === 'true') ? true : (v === 'false') ? false : null;
+    }));
+  body.querySelectorAll('.set-rule-del').forEach(btn =>
+    btn.addEventListener('click', () => {
+      settingsState.eventRules.splice(+btn.dataset.i, 1);
+      renderSettingsRules();
+    }));
+
+  document.getElementById('settingsFoot').innerHTML =
+    `<span style="flex:1"></span>
+     <button class="btn-import-cancel" onclick="closeSettings()">Close</button>
+     <button class="btn-do-import" onclick="saveSettingsRules()">Save rules</button>`;
+}
+
+function addSettingsRule() {
+  settingsState.eventRules.push({ keyword: '', ticket: '', tag: '', billable: null });
+  renderSettingsRules();
+}
+
+function saveSettingsRules() {
+  // Drop rows with an empty keyword (the match key) before saving.
+  const clean = settingsState.eventRules.filter(r => (r.keyword || '').trim());
+  setSettingsLocked(true, 'Saving…');
+  google.script.run
+    .withSuccessHandler(res => { setSettingsLocked(false); showToast('Saved ' + res.count + ' rules.', false); })
+    .withFailureHandler(err => { setSettingsLocked(false); showToast('Save failed: ' + err.message, true); })
+    .saveEventRules(clean);
+}
+
+function setSettingsLocked(on, text) {
+  const lock = document.getElementById('settingsLock');
+  if (!lock) return;
+  if (text) document.getElementById('settingsLockText').textContent = text;
+  lock.classList.toggle('hidden', !on);
 }
 </script>
 </body>
