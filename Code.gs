@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.21.0
+// Version: 1.22.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -992,6 +992,50 @@ function deleteTimeEntry(entryId) {
   const cfg = getConfig();
   assertCanAccessEntry_(resolveViewer_(), entryId);
   clickupDelete('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId);
+  return { ok: true };
+}
+
+// ── Edit an entry's start/end time (v1.22.0) ────────────────
+//
+// payload = { entryId, startMs, endMs }
+// Server-side guarantees (never trust the client):
+//   • ownership (admins may edit any entry), checked on a single fetch;
+//   • running timers (non-positive duration) can't be edited;
+//   • end must be after start;
+//   • start and end stay on the entry's original day (configured zone).
+// Sends start, end and duration together so ClickUp stores a consistent entry.
+function updateTimeEntryTimes(payload) {
+  const cfg    = getConfig();
+  const viewer = resolveViewer_();
+  if (!viewer.isAdmin && viewer.state !== 'scoped') throw new Error('Access denied.');
+
+  const entryId = String((payload && payload.entryId) || '');
+  const startMs = Number(payload && payload.startMs);
+  const endMs   = Number(payload && payload.endMs);
+  if (!entryId) throw new Error('Missing entry.');
+  if (!isFinite(startMs) || !isFinite(endMs)) throw new Error('Invalid start/end.');
+  if (endMs <= startMs) throw new Error('End time must be after start time.');
+
+  const current = clickupGet('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId);
+  const entry   = current.data || current;
+
+  if (!viewer.isAdmin) {
+    const ownerId = String((entry.user && entry.user.id) || '');
+    if (ownerId !== viewer.matchedMemberId) throw new Error('Access denied.');
+  }
+
+  if (!(Number(entry.duration) > 0)) throw new Error('A running timer can\'t be edited. Stop it first.');
+
+  const day = dayStringForMs_(Number(entry.start));
+  if (dayStringForMs_(startMs) !== day || dayStringForMs_(endMs - 1) !== day) {
+    throw new Error('Start and end must stay on ' + day + '.');
+  }
+
+  clickupPut('/team/' + cfg.TEAM_ID + '/time_entries/' + entryId, {
+    start:    String(startMs),
+    end:      String(endMs),
+    duration: String(endMs - startMs),
+  });
   return { ok: true };
 }
 

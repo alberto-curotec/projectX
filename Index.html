@@ -374,6 +374,14 @@
     text-transform: uppercase; color: var(--muted); border-left: 1px solid var(--border);
   }
   .cal-dayhead.selected { color: var(--accent); }
+  /* v1.21.1: clickable day columns + hover tint (lighter than the selected-day highlight) */
+  .cal-dayhead, .cal-daycol { cursor: pointer; transition: background-color .12s; }
+  .cal-dayhead.day-hover { background-color: rgba(79,142,247,.10); color: var(--text); }
+  .cal-dayhead.selected.day-hover { color: var(--accent); }
+  .cal-daycol.day-hover  { background-color: rgba(79,142,247,.05); }
+  #tableBody td.day-hover {
+    background: linear-gradient(rgba(79,142,247,.10), rgba(79,142,247,.10)), var(--surface);
+  }
   .cal-grid { display: flex; position: relative; }
   .cal-gutter { width: 56px; flex-shrink: 0; position: relative; }
   .cal-hour {
@@ -552,6 +560,28 @@
     font-size: 10px; color: var(--muted);
     font-weight: 400; margin-bottom: 2px;
   }
+  /* v1.22.0: editable time */
+  .entry-duration.time-editable { cursor: pointer; border-radius: 4px; padding: 2px 4px; margin: -2px -4px 0 0; }
+  .entry-duration.time-editable:hover { background: var(--surface2); }
+  .time-edit-panel .te-input {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 5px; padding: 4px 6px; font-family: 'DM Mono', monospace; font-size: 12px;
+    color-scheme: dark;
+  }
+  .time-edit-panel .te-input:focus { outline: none; border-color: var(--accent); }
+  .time-edit-panel .te-dash { color: var(--muted); }
+  .time-edit-panel .te-dur { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); }
+  .time-edit-panel .te-btn {
+    width: 28px; height: 28px; border-radius: 5px; cursor: pointer; font-size: 14px; line-height: 1;
+    background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .time-edit-panel .te-ok:hover { border-color: var(--green, #22c55e); color: var(--green, #22c55e); }
+  .time-edit-panel .te-cancel:hover { border-color: var(--red); color: var(--red); }
+  .time-edit-panel .te-btn:disabled { opacity: .4; pointer-events: none; }
+  .time-edit-panel .te-msg { font-size: 11.5px; color: var(--muted); min-height: 0; }
+  .time-edit-panel .te-msg:empty { display: none; }
+  .time-edit-panel .te-msg.err  { color: var(--red); }
+  .time-edit-panel .te-msg.warn { color: var(--yellow); }
 
   .entry-fields { display: flex; flex-direction: column; gap: 6px; }
   .field-row { display: flex; align-items: center; gap: 8px; }
@@ -1467,7 +1497,7 @@ function renderTimeScreen() {
     const hrs     = ms / 3600000;
     const isWeekend = (idx === 5 || idx === 6);
     const selected  = state.selectedDayKey === key;
-    row += `<td class="${selected ? 'selected' : ''}" onclick="openDayPanel('${key}', ${idx})" style="cursor:pointer">
+    row += `<td class="${selected ? 'selected' : ''}" data-day="${idx}" onclick="openDayPanel('${key}', ${idx})" style="cursor:pointer">
       ${hourCell(hrs, isWeekend)}
     </td>`;
   });
@@ -1577,6 +1607,7 @@ function renderCalendar() {
   if (!wrap) return;
   const data = state.weekData;
   if (!data) { wrap.innerHTML = ''; return; }
+  state.calHoverDay = -1; // DOM is rebuilt below, so any hover tint is gone
 
   const dayStrings = [];
   for (let i = 0; i < 7; i++) dayStrings.push(panelDayString(state.weekStartMs, i));
@@ -1598,7 +1629,7 @@ function renderCalendar() {
   let head = '<div class="cal-corner"></div>', cols = '';
   perDay.forEach((segs, i) => {
     const sel = state.selectedDayIdx === i && state.selectedDayKey ? ' selected' : '';
-    head += `<div class="cal-dayhead${sel}">${esc(formatDayHeader(state.weekStartMs, i))}</div>`;
+    head += `<div class="cal-dayhead${sel}" data-day="${i}">${esc(formatDayHeader(state.weekStartMs, i))}</div>`;
     let blocks = '';
     segs.forEach(sg => {
       const e = sg.entry;
@@ -1640,13 +1671,32 @@ function renderCalendar() {
   sc.scrollTop = (keepTop !== null) ? keepTop : CAL_VIEW_START * px;
   state.calKey = key;
 
-  // Click a block → open that day's panel (event delegation; no inline handlers).
+  // v1.21.1: a click on a block, a day header, or empty space in a day column
+  // opens that day's panel (event delegation; no inline handlers).
+  const dayFrom = t => {
+    const el = t.closest('.cal-block, .cal-dayhead, .cal-daycol');
+    return el ? +el.dataset.day : -1;
+  };
   sc.addEventListener('click', ev => {
-    const b = ev.target.closest('.cal-block');
-    if (!b) return;
-    const i = +b.dataset.day;
-    openDayPanel(DAY_KEYS[i], i);
+    const i = dayFrom(ev.target);
+    if (i >= 0) openDayPanel(DAY_KEYS[i], i);
   });
+
+  // v1.21.1: hovering a calendar day tints its whole column (header + body)
+  // and the matching heatmap cell.
+  sc.addEventListener('mouseover', ev => setDayHover(dayFrom(ev.target)));
+  sc.addEventListener('mouseleave', () => setDayHover(-1));
+}
+
+function setDayHover(i) {
+  if (state.calHoverDay === i) return;
+  state.calHoverDay = i;
+  document.querySelectorAll('.day-hover').forEach(el => el.classList.remove('day-hover'));
+  if (i < 0) return;
+  document.querySelectorAll(
+    '#calWrap .cal-dayhead[data-day="' + i + '"], #calWrap .cal-daycol[data-day="' + i + '"], ' +
+    '#tableBody td[data-day="' + i + '"]'
+  ).forEach(el => el.classList.add('day-hover'));
 }
 
 // ── Panel: Day detail ──────────────────────────────────────────
@@ -1692,6 +1742,9 @@ function openDayPanel(dayKey, dayIdx) {
   });
   body.querySelectorAll('.billable-chk').forEach(el => {
     el.addEventListener('change', () => markDirtyById(el.dataset.eid));
+  });
+  body.querySelectorAll('.entry-duration.time-editable').forEach(el => {
+    el.addEventListener('dblclick', () => toggleTimeEdit(el.dataset.eid));
   });
 
   ensureTags();
@@ -1802,13 +1855,15 @@ function renderEntryRow(e) {
         </div>
       </div>
     </div>
-    <div class="entry-duration">
+    <div class="entry-duration${e.durationMs > 0 ? ' time-editable' : ''}" data-eid="${e.id}"
+      title="${e.durationMs > 0 ? 'Double-click to edit time' : 'Running timer — can\'t edit time'}">
       <div class="entry-start">${formatTime(e.start)}</div>
       ${hrs}
     </div>
   </div>
   <div class="entry-aux" id="split-${e.id}" data-eid="${e.id}"></div>
-  <div class="entry-aux" id="reassign-${e.id}" data-eid="${e.id}"></div>`;
+  <div class="entry-aux" id="reassign-${e.id}" data-eid="${e.id}"></div>
+  <div class="entry-aux" id="timeedit-${e.id}" data-eid="${e.id}"></div>`;
 }
 
 // ── Save entry ─────────────────────────────────────────────────
@@ -1873,6 +1928,151 @@ function saveEntry(eid) {
       if (status) { status.className = 'save-status err'; status.textContent = '✗ ' + err.message; }
     })
     .saveEntryChanges({ entryId: eid, description: desc, billable: bill, tags });
+}
+
+// ── Edit entry time (v1.22.0) ────────────────────────────────
+// Double-click an entry's time → start/end pickers (configured zone), live
+// duration, ✓ / ✕ (Enter / Esc). Nothing is sent until ✓. Blocked while any
+// entry in the panel has unsaved edits (the reload after saving would discard
+// them). An overlap needs a second ✓ for the same values.
+
+// Configured-zone midnight (UTC ms) of the day containing ms.
+function zoneDayStartMs(ms) {
+  const DAY = 86400000, off = (state.tzOffsetMin || 0) * 60000;
+  const z = Number(ms) + off;
+  return z - (((z % DAY) + DAY) % DAY) - off;
+}
+// ms → "HH:MM" (configured zone), for <input type="time">.
+function msToTimeValue(ms) {
+  const d = shiftedDate(ms);
+  return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+}
+// "HH:MM" on the day starting at dayStartMs → UTC ms, or null if invalid.
+function timeValueToMs(dayStartMs, val) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(val || ''));
+  if (!m) return null;
+  const h = +m[1], mi = +m[2];
+  if (h > 23 || mi > 59) return null;
+  return dayStartMs + (h * 60 + mi) * 60000;
+}
+// Other entries on the same day that strictly overlap [startMs, endMs).
+function findTimeOverlaps(entries, entryId, startMs, endMs, nowMs) {
+  return (entries || []).filter(o => {
+    if (o.id === entryId) return false;
+    const oStart = Number(o.start);
+    const oEnd = Number(o.durationMs) > 0 ? Number(o.end) : Math.max(nowMs, oStart);
+    return startMs < oEnd && oStart < endMs;
+  });
+}
+
+const timeEditState = {};
+
+function toggleTimeEdit(entryId) {
+  const box = document.getElementById('timeedit-' + entryId);
+  if (!box) return;
+  if (box.innerHTML) { box.innerHTML = ''; delete timeEditState[entryId]; return; }
+  const entry = (state.weekData?.entries || []).find(x => x.id === entryId);
+  if (!entry || !(entry.durationMs > 0)) return;
+
+  timeEditState[entryId] = { confirmKey: null };
+  box.innerHTML = `<div class="split-panel time-edit-panel">
+    <div class="split-title">🕒 Edit time</div>
+    <div class="split-row">
+      <span class="split-label">Time</span>
+      <input type="time" class="te-input" id="te-start-${entryId}" step="60" value="${msToTimeValue(entry.start)}">
+      <span class="te-dash">–</span>
+      <input type="time" class="te-input" id="te-end-${entryId}" step="60" value="${msToTimeValue(entry.end)}">
+      <span class="te-dur" id="te-dur-${entryId}"></span>
+      <span style="flex:1"></span>
+      <button class="te-btn te-ok" id="te-ok-${entryId}" title="Save (Enter)">✓</button>
+      <button class="te-btn te-cancel" id="te-cancel-${entryId}" title="Cancel (Esc)">✕</button>
+    </div>
+    <div class="te-msg" id="te-msg-${entryId}"></div>
+  </div>`;
+
+  const sEl = document.getElementById('te-start-' + entryId);
+  const eEl = document.getElementById('te-end-' + entryId);
+  const onChange = () => { timeEditState[entryId].confirmKey = null; setTimeEditMsg(entryId, ''); updateTimeEditDur(entryId); };
+  [sEl, eEl].forEach(el => {
+    el.addEventListener('input', onChange);
+    el.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter')  { ev.preventDefault(); submitTimeEdit(entryId); }
+      if (ev.key === 'Escape') { ev.preventDefault(); toggleTimeEdit(entryId); }
+    });
+  });
+  document.getElementById('te-ok-' + entryId).addEventListener('click', () => submitTimeEdit(entryId));
+  document.getElementById('te-cancel-' + entryId).addEventListener('click', () => toggleTimeEdit(entryId));
+  updateTimeEditDur(entryId);
+  sEl.focus();
+}
+
+function readTimeEdit(entryId) {
+  const entry = (state.weekData?.entries || []).find(x => x.id === entryId);
+  const day = zoneDayStartMs(entry.start);
+  return {
+    entry,
+    startMs: timeValueToMs(day, document.getElementById('te-start-' + entryId).value),
+    endMs:   timeValueToMs(day, document.getElementById('te-end-' + entryId).value),
+  };
+}
+
+function updateTimeEditDur(entryId) {
+  const { startMs, endMs } = readTimeEdit(entryId);
+  const el = document.getElementById('te-dur-' + entryId);
+  if (!el) return;
+  el.textContent = (startMs !== null && endMs !== null && endMs > startMs) ? '= ' + fmtDur(endMs - startMs) : '';
+}
+
+function setTimeEditMsg(entryId, text, kind) {
+  const el = document.getElementById('te-msg-' + entryId);
+  if (!el) return;
+  el.className = 'te-msg' + (kind ? ' ' + kind : '');
+  el.textContent = text;
+}
+
+function submitTimeEdit(entryId) {
+  const st = timeEditState[entryId];
+  if (!st || st.saving) return;
+  const { entry, startMs, endMs } = readTimeEdit(entryId);
+
+  if (startMs === null || endMs === null) { setTimeEditMsg(entryId, 'Enter both a start and an end time.', 'err'); return; }
+  if (endMs <= startMs) { setTimeEditMsg(entryId, 'End time must be after start time.', 'err'); return; }
+  if (startMs === Number(entry.start) && endMs === Number(entry.end)) { toggleTimeEdit(entryId); return; } // no change
+
+  const dirty = document.querySelectorAll('#panelBody .btn-save.enabled').length;
+  if (dirty) {
+    setTimeEditMsg(entryId, 'Save or discard unsaved changes on ' + dirty + ' entr' + (dirty === 1 ? 'y' : 'ies') +
+      ' first — saving the time reloads the panel.', 'err');
+    return;
+  }
+
+  const key = startMs + '|' + endMs;
+  const dayEntries = (state.weekData.entries || []).filter(o => zoneDayStartMs(o.start) === zoneDayStartMs(entry.start));
+  const overlaps = findTimeOverlaps(dayEntries, entryId, startMs, endMs, Date.now());
+  if (overlaps.length && st.confirmKey !== key) {
+    const o = overlaps[0];
+    const oEnd = Number(o.durationMs) > 0 ? fmtHM(o.end) : 'now';
+    setTimeEditMsg(entryId, '⚠ Overlaps ' + (o.customId ? o.customId + ' ' : '') + fmtHM(o.start) + '–' + oEnd +
+      (overlaps.length > 1 ? ' and ' + (overlaps.length - 1) + ' more' : '') + '. Click ✓ again to save anyway.', 'warn');
+    st.confirmKey = key;
+    return;
+  }
+
+  st.saving = true;
+  ['te-ok-', 'te-cancel-', 'te-start-', 'te-end-'].forEach(p => { const b = document.getElementById(p + entryId); if (b) b.disabled = true; });
+  setTimeEditMsg(entryId, 'Saving…');
+  google.script.run
+    .withSuccessHandler(() => {
+      delete timeEditState[entryId];
+      showToast('Time updated.', false);
+      loadDeveloperWeek(); // rebuilds heatmap, calendar and the open panel
+    })
+    .withFailureHandler(err => {
+      st.saving = false;
+      ['te-ok-', 'te-cancel-', 'te-start-', 'te-end-'].forEach(p => { const b = document.getElementById(p + entryId); if (b) b.disabled = false; });
+      setTimeEditMsg(entryId, '✗ ' + err.message, 'err');
+    })
+    .updateTimeEntryTimes({ entryId, startMs, endMs });
 }
 
 // ── Split time entry ──────────────────────────────────────────

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.22.0] — 2026-11-06
+
+### Added
+- **Edit an entry's start and end time from the day panel.** Double-click an entry's time to open an inline editor with browser time pickers for start and end (in the configured `TIMEZONE_OFFSET`), with the duration updating live. ✓ (or Enter) saves; ✕ (or Esc) cancels. Nothing is sent to ClickUp until ✓, and saving unchanged times just closes the editor.
+  - End must be after start, and both stay on the entry's day.
+  - If any entry in the panel has unsaved description/tag/billable edits, the time save is blocked with a message, because saving reloads the week and would discard them.
+  - If the new time overlaps another entry, an inline warning names it; click ✓ again (with the same times) to save anyway. Changing either time resets the confirmation.
+  - Running timers aren't editable (the time shows a tooltip explaining why).
+  - After saving, the week reloads, so the panel, heatmap and calendar reflect the new time. Errors from ClickUp are shown in the editor and the controls re-enable.
+- New endpoint `updateTimeEntryTimes({ entryId, startMs, endMs })`. Server-side it checks ownership (admins may edit any entry, consistent with other edits) on a single fetch, rejects running timers, requires end after start, keeps start and end on the entry's original day, and sends `start`, `end` and `duration` together.
+
+### Upgrade note
+- Changing an entry's **start** time uses a ClickUp update that this app hadn't sent before (end-time changes reuse the duration update that Split already relies on). Test it on one of your own entries, and check the result in ClickUp, before relying on it.
+
+## [1.21.1] — 2026-11-06
+
+### Added
+- **Calendar day columns open the day panel.** Clicking a calendar day header, or empty space in a day column, now opens that day's panel (previously only the heatmap cells and the time blocks did). Clicking the hour gutter does nothing.
+- **Day hover highlight.** Hovering a calendar day tints its whole column (header and body) and the matching heatmap cell. The tint is lighter than the selected-day highlight, so the two stay distinguishable.
+
 ## [1.21.0] — 2026-11-06
 
 ### Added
