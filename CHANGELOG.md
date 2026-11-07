@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.23.1] — 2026-11-06
+
+### Changed
+- **Week Total and the heatmap day cells now show 2 decimals** (e.g. 42.50h, 8.25h) instead of 1. Display only; colour thresholds are unchanged.
+
+## [1.23.0] — 2026-11-06
+
+### Added
+- **Resize time entries in the calendar.** A ✎ button in the calendar's top-left corner turns on **edit times** mode (off by default; the button turns blue and the calendar gets an accent border). In edit mode, drag a block's **bottom edge** to change its end time.
+  - The end snaps to the clock's quarter-hours (:00 / :15 / :30 / :45), with a 15-minute minimum and midnight as the limit. A floating label shows the new end time and duration while dragging.
+  - **Stage, then confirm:** after the drag the block is outlined and shows the new end time with ✓ / ✕ (or Enter / Esc). Nothing is sent to ClickUp until ✓. Dropping back on the original end stages nothing, and a new drag replaces an earlier staged change.
+  - **Same guards as the day-panel editor:** saving is blocked while the day panel has unsaved edits; an overlap shows a warning and needs a second ✓ (the staged label shows ⚠). Running timers and entries split across midnight have no handle.
+  - Saving uses the existing `updateTimeEntryTimes` endpoint (end time only; the start is unchanged), then reloads the week. On an error the staged change stays, with the message in a toast.
+  - Edit mode switches off when you change week or developer, and turning it off discards a staged change. The click that ends a drag doesn't open the day panel.
+
+### Changed
+- Esc no longer clears a day-panel entry focus while a calendar resize is staged (it cancels the resize instead).
+
+## [1.22.2] — 2026-11-06
+
+### Changed
+- **A calendar-block focus now shows in the day-panel search box**, as a label like `📌 CTK-1640 · 10:30 AM` with an accent border, so the search box's **×** clears it (as do Show all and Esc). The label is display-only: the filter stays on that exact entry, so other entries on the same ticket remain hidden. Typing or pasting into the box replaces the label with a normal text search, and Backspace / Delete clears it.
+
 ## [1.22.1] — 2026-11-06
 
 ### Added

@@ -407,6 +407,35 @@
   .cal-block.overlap  { border: 1.5px solid var(--red); }
   .cal-block.running  { border-style: dashed; }
   .cal-block-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* v1.23.0: edit-times toggle + resize */
+  .cal-corner { display: flex; align-items: center; justify-content: center; }
+  .cal-edit-toggle {
+    width: 28px; height: 24px; border-radius: 5px; cursor: pointer; font-size: 13px; line-height: 1;
+    background: none; border: 1px solid var(--border); color: var(--muted); transition: all .15s;
+  }
+  .cal-edit-toggle:hover { color: var(--text); border-color: var(--border2); }
+  .cal-edit-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .cal-scroll.cal-editing { border-color: var(--accent); }
+  .cal-resize {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize;
+    border-bottom: 2px solid transparent;
+  }
+  .cal-block:hover .cal-resize { border-bottom-color: var(--accent); }
+  .cal-block.pending { z-index: 4; outline: 1.5px dashed var(--accent); outline-offset: 1px; }
+  .cal-pend {
+    position: absolute; z-index: 5; display: flex; align-items: center; gap: 4px; white-space: nowrap;
+    background: var(--surface); border: 1px solid var(--accent); border-radius: 5px; padding: 2px 4px;
+    font-family: 'DM Mono', monospace; font-size: 10.5px; color: var(--text);
+    box-shadow: 0 2px 8px rgba(0,0,0,.35); cursor: default;
+  }
+  .cal-pend.dragging { pointer-events: none; padding: 2px 6px; }
+  .cal-pend button {
+    width: 20px; height: 20px; border-radius: 4px; cursor: pointer; font-size: 12px; line-height: 1;
+    background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .cal-pend .cal-pend-ok:hover { border-color: var(--green); color: var(--green); }
+  .cal-pend .cal-pend-cancel:hover { border-color: var(--red); color: var(--red); }
+  .cal-pend button:disabled { opacity: .4; pointer-events: none; }
   .cal-block-time  { font-family: 'DM Mono', monospace; font-size: 9.5px; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -495,6 +524,7 @@
   /* Day-panel search (v1.21.0) */
   .panel-search { position: relative; display: flex; align-items: center; margin-left: auto; }
   .panel-search .search-input { width: 190px; }
+  .panel-search .search-input.focus-mode { border-color: var(--accent); color: var(--accent); }
   .panel-header .panel-close { margin-left: 0; }
   .entry-row.search-hidden { display: none; }
   .entry-aux.search-hidden { display: none; }
@@ -1471,7 +1501,7 @@ function renderTimeScreen() {
         onclick="openWeekImportPicker()" title="Import a whole week from CSV">⬆ Import week</button>
       <div class="week-total">
         <div class="label">Week Total</div>
-        <div class="value ${totalColorClass(totalHrs, data.targets.week)}">${totalHrs.toFixed(1)}h</div>
+        <div class="value ${totalColorClass(totalHrs, data.targets.week)}">${totalHrs.toFixed(2)}h</div>
       </div>
     </div>`;
 
@@ -1624,6 +1654,10 @@ function renderCalendar() {
   const key = (state.selectedUser && state.selectedUser.id) + '|' + state.weekStartMs;
   const prev = wrap.querySelector('.cal-scroll');
   const keepTop = (prev && state.calKey === key) ? prev.scrollTop : null;
+  // v1.23.0: edit mode (and any staged resize) ends when the week or developer changes.
+  if (state.calKey !== key) { state.calEdit = false; state.calPending = null; }
+  const pend = state.calPending;
+  if (pend && !(data.entries || []).some(x => x.id === pend.eid)) state.calPending = null;
 
   let gutter = '';
   for (let h = 0; h < 24; h++) {
@@ -1631,15 +1665,21 @@ function renderCalendar() {
     gutter += `<div class="cal-hour" style="top:${h * px}px">${lbl}</div>`;
   }
 
-  let head = '<div class="cal-corner"></div>', cols = '';
+  const editOn = !!state.calEdit;
+  let head = `<div class="cal-corner"><button class="cal-edit-toggle${editOn ? ' on' : ''}" type="button"
+      title="${editOn ? 'Edit times is ON — drag a block\'s bottom edge to change its end time. Click to turn off.' : 'Edit times: drag a block\'s bottom edge to change its end time'}">✎</button></div>`, cols = '';
   perDay.forEach((segs, i) => {
     const sel = state.selectedDayIdx === i && state.selectedDayKey ? ' selected' : '';
     head += `<div class="cal-dayhead${sel}" data-day="${i}">${esc(formatDayHeader(state.weekStartMs, i))}</div>`;
     let blocks = '';
+    let pendBar = '';
     segs.forEach(sg => {
       const e = sg.entry;
       const top = sg.startMin / 60 * px;
-      const h = Math.max(3, (sg.endMin - sg.startMin) / 60 * px);
+      const isPending = !!(state.calPending && state.calPending.eid === e.id && !sg.contBefore);
+      const endMin = isPending ? (state.calPending.endMs - zoneDayStartMs(e.start)) / 60000 : sg.endMin;
+      const h = Math.max(3, (endMin - sg.startMin) / 60 * px);
+      const resizable = editOn && !sg.running && !sg.contBefore && !sg.contAfter;
       const w = 100 / sg.cols, left = sg.col * w;
       const label = (e.customId ? e.customId + ' · ' : '') + (e.description || e.taskName || '');
       const realEnd = sg.running ? Date.now() : Number(e.end);
@@ -1653,18 +1693,26 @@ function renderCalendar() {
         sg.overlap ? '⚠ Overlaps another entry' : '',
       ].filter(Boolean).join('\n');
       const cls = 'cal-block ' + (e.billable ? 'bill-yes' : 'bill-no') +
-        (sg.overlap ? ' overlap' : '') + (sg.running ? ' running' : '');
+        (sg.overlap ? ' overlap' : '') + (sg.running ? ' running' : '') + (isPending ? ' pending' : '');
       const timeLine = h >= 36
         ? `<div class="cal-block-time">${esc(fmtHM(e.start))} – ${esc(sg.running ? 'now' : fmtHM(realEnd))}</div>` : '';
       blocks += `<div class="${cls}" data-day="${i}" data-eid="${esc(e.id)}" title="${esc(tip)}"
         style="top:${top}px;height:${h}px;left:calc(${left}% + 2px);width:calc(${w}% - 4px)">
-        <div class="cal-block-label">${esc(label)}</div>${timeLine}</div>`;
+        <div class="cal-block-label">${esc(label)}</div>${timeLine}${resizable ? `<div class="cal-resize" data-eid="${esc(e.id)}" title="Drag to change the end time"></div>` : ''}</div>`;
+      if (isPending) {
+        const p = state.calPending;
+        pendBar = `<div class="cal-pend" style="top:${top + h + 2}px;left:calc(${left}% + 2px);min-width:calc(${w}% - 4px)">
+          <span class="cal-pend-time">${p.confirmKey ? '⚠ ' : ''}→ ${esc(fmtHM(p.endMs))}</span>
+          <button class="cal-pend-ok" type="button" title="Save (Enter)"${p.saving ? ' disabled' : ''}>✓</button>
+          <button class="cal-pend-cancel" type="button" title="Cancel (Esc)"${p.saving ? ' disabled' : ''}>✕</button>
+        </div>`;
+      }
     });
-    cols += `<div class="cal-daycol" data-day="${i}" style="height:${gridH}px">${blocks}</div>`;
+    cols += `<div class="cal-daycol" data-day="${i}" style="height:${gridH}px">${blocks}${pendBar}</div>`;
   });
 
   wrap.innerHTML =
-    `<div class="cal-scroll" style="height:${(CAL_VIEW_END - CAL_VIEW_START) * px + 34}px">
+    `<div class="cal-scroll${editOn ? ' cal-editing' : ''}" style="height:${(CAL_VIEW_END - CAL_VIEW_START) * px + 34}px">
        <div class="cal-head">${head}</div>
        <div class="cal-grid">
          <div class="cal-gutter" style="height:${gridH}px">${gutter}</div>
@@ -1683,6 +1731,12 @@ function renderCalendar() {
     return el ? +el.dataset.day : -1;
   };
   sc.addEventListener('click', ev => {
+    // v1.23.0: edit toggle, staged-resize controls, and the click that ends a drag.
+    if (ev.target.closest('.cal-edit-toggle')) { toggleCalEdit(); return; }
+    if (ev.target.closest('.cal-pend-ok')) { submitCalResize(); return; }
+    if (ev.target.closest('.cal-pend-cancel')) { cancelCalResize(); return; }
+    if (ev.target.closest('.cal-pend')) return;
+    if (state.calSuppressClick) { state.calSuppressClick = false; return; }
     const i = dayFrom(ev.target);
     if (i < 0) return;
     // v1.22.1: a block focuses the panel on that exact entry; a header or
@@ -1695,7 +1749,125 @@ function renderCalendar() {
   // and the matching heatmap cell.
   sc.addEventListener('mouseover', ev => setDayHover(dayFrom(ev.target)));
   sc.addEventListener('mouseleave', () => setDayHover(-1));
+
+  // v1.23.0: drag a block's bottom handle (edit mode only).
+  sc.addEventListener('pointerdown', ev => {
+    const h = ev.target.closest('.cal-resize');
+    if (!h) return;
+    ev.preventDefault(); ev.stopPropagation();
+    startCalResize(h.dataset.eid, h.closest('.cal-block'), h.closest('.cal-daycol'));
+  });
 }
+
+// ── Calendar resize (v1.23.0) ─────────────────────────────────
+// Edit mode only. Dragging a block's bottom edge stages a new END time
+// (snapped to the clock's quarter-hours, ≥ 15 min long, ≤ midnight). Nothing
+// is sent until ✓ / Enter; ✕ / Esc discards it. Saves through the same
+// updateTimeEntryTimes endpoint (and the same guards) as the panel editor.
+
+// Snapped end (UTC ms) for a pointer at pointerMin minutes into the day.
+function calResizeEnd(startMs, dayStartMs, pointerMin) {
+  const Q = 15;
+  const q = Math.round(pointerMin / Q) * Q;
+  const minQ = Math.ceil(((startMs + Q * 60000) - dayStartMs) / 60000 / Q) * Q;
+  const endMin = Math.min(1440, Math.max(q, minQ));
+  return dayStartMs + endMin * 60000;
+}
+
+function toggleCalEdit() {
+  state.calEdit = !state.calEdit;
+  if (!state.calEdit) state.calPending = null;
+  renderCalendar();
+}
+
+function startCalResize(eid, blockEl, colEl) {
+  const entry = (state.weekData?.entries || []).find(x => x.id === eid);
+  if (!entry || !blockEl || !colEl) return;
+  state.calPending = null; // a new drag discards any earlier staged change
+  const dayStart = zoneDayStartMs(entry.start);
+  const px = CAL_PX_PER_HOUR;
+  const topPx = (Number(entry.start) - dayStart) / 3600000 * px;
+  const tip = document.createElement('div');
+  tip.className = 'cal-pend dragging';
+  tip.style.left = blockEl.style.left;
+  colEl.appendChild(tip);
+  let endMs = Number(entry.end);
+
+  const move = ev => {
+    const rect = colEl.getBoundingClientRect();
+    endMs = calResizeEnd(Number(entry.start), dayStart, (ev.clientY - rect.top) / px * 60);
+    const h = (endMs - Number(entry.start)) / 3600000 * px;
+    blockEl.style.height = Math.max(3, h) + 'px';
+    tip.style.top = (topPx + h + 2) + 'px';
+    tip.textContent = '→ ' + fmtHM(endMs) + ' (' + fmtDur(endMs - Number(entry.start)) + ')';
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    state.calSuppressClick = true;           // the click that follows a drag isn't a "open panel" click
+    setTimeout(() => { state.calSuppressClick = false; }, 0);
+    state.calPending = (endMs !== Number(entry.end)) ? { eid, endMs, confirmKey: null, saving: false } : null;
+    renderCalendar();
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+}
+
+function cancelCalResize() {
+  if (!state.calPending || state.calPending.saving) return;
+  state.calPending = null;
+  renderCalendar();
+}
+
+function submitCalResize() {
+  const p = state.calPending;
+  if (!p || p.saving) return;
+  const entry = (state.weekData?.entries || []).find(x => x.id === p.eid);
+  if (!entry) { cancelCalResize(); return; }
+  const startMs = Number(entry.start), endMs = p.endMs;
+
+  const dirty = document.querySelectorAll('#panelBody .btn-save.enabled').length;
+  if (dirty) {
+    showToast('Save or discard unsaved changes on ' + dirty + ' entr' + (dirty === 1 ? 'y' : 'ies') +
+      ' in the day panel first — saving the time reloads the week.', true);
+    return;
+  }
+  const key = startMs + '|' + endMs;
+  const dayEntries = (state.weekData.entries || []).filter(o => zoneDayStartMs(o.start) === zoneDayStartMs(startMs));
+  const overlaps = findTimeOverlaps(dayEntries, p.eid, startMs, endMs, Date.now());
+  if (overlaps.length && p.confirmKey !== key) {
+    const o = overlaps[0];
+    showToast('⚠ Overlaps ' + (o.customId ? o.customId + ' ' : '') + fmtHM(o.start) + '–' +
+      (Number(o.durationMs) > 0 ? fmtHM(o.end) : 'now') + (overlaps.length > 1 ? ' and ' + (overlaps.length - 1) + ' more' : '') +
+      '. Click ✓ again to save anyway.', true);
+    p.confirmKey = key;
+    renderCalendar();
+    return;
+  }
+
+  p.saving = true;
+  renderCalendar();
+  google.script.run
+    .withSuccessHandler(() => {
+      state.calPending = null;
+      showToast('Time updated.', false);
+      loadDeveloperWeek();
+    })
+    .withFailureHandler(err => {
+      p.saving = false;
+      renderCalendar();
+      showToast('Could not update time: ' + err.message, true);
+    })
+    .updateTimeEntryTimes({ entryId: p.eid, startMs, endMs });
+}
+
+// Enter / Esc confirm or discard a staged resize (outside text inputs).
+document.addEventListener('keydown', ev => {
+  if (!state.calPending || state.calPending.saving) return;
+  if (ev.target.closest && ev.target.closest('input, textarea, select')) return;
+  if (ev.key === 'Enter')  { ev.preventDefault(); submitCalResize(); }
+  if (ev.key === 'Escape') { ev.preventDefault(); cancelCalResize(); }
+});
 
 function setDayHover(i) {
   if (state.calHoverDay === i) return;
@@ -1810,6 +1982,17 @@ function applyPanelSearch() {
   // Drop a focus whose entry no longer exists (e.g. deleted, then rebuilt).
   if (state.panelFocusId && ![...rows].some(r => r.dataset.eid === state.panelFocusId)) state.panelFocusId = null;
   const focus = state.panelFocusId;
+  // v1.22.2: a block focus is shown as a label in the search box, so its ×
+  // clears it. The label is display-only: the filter stays exact-entry.
+  if (focus) {
+    const fe = (state.weekData?.entries || []).find(x => x.id === focus);
+    inp.value = '📌 ' + ((fe && (fe.customId || fe.taskName)) || 'Entry') + (fe ? ' · ' + fmtHM(fe.start) : '');
+    inp.classList.add('focus-mode');
+  } else if (inp.classList.contains('focus-mode')) {
+    inp.value = '';
+    inp.classList.remove('focus-mode');
+  }
+  document.getElementById('panelSearchClear').classList.toggle('hidden', !inp.value);
   const q = focus ? '' : normSearch(inp.value);
   let shown = 0;
   rows.forEach(r => {
@@ -1836,10 +2019,18 @@ function applyPanelSearch() {
   const clr = document.getElementById('panelSearchClear');
   const apply = () => {
     state.panelFocusId = null; // typing / clearing the search ends a block focus
+    inp.classList.remove('focus-mode'); // keep what the user typed
     clr.classList.toggle('hidden', !inp.value);
     applyPanelSearch();
   };
   inp.addEventListener('input', apply);
+  // While a focus label is showing, typing or pasting replaces it and
+  // Backspace / Delete clears it, instead of editing the label text.
+  inp.addEventListener('beforeinput', ev => {
+    if (!inp.classList.contains('focus-mode')) return;
+    if (String(ev.inputType || '').startsWith('delete')) { ev.preventDefault(); inp.value = ''; apply(); return; }
+    inp.value = '';
+  });
   inp.addEventListener('keydown', ev => {
     if (ev.key === 'Escape') { inp.value = ''; apply(); }
   });
@@ -1851,7 +2042,7 @@ function applyPanelSearch() {
   });
   // Esc anywhere (outside an input, so the time editor keeps its own Esc).
   document.addEventListener('keydown', ev => {
-    if (ev.key !== 'Escape' || !state.panelFocusId) return;
+    if (ev.key !== 'Escape' || !state.panelFocusId || state.calPending) return;
     if (ev.target.closest && ev.target.closest('input, textarea, select')) return;
     clearPanelFocus();
   });
@@ -3976,7 +4167,7 @@ function hourCell(hrs, isWeekend) {
       ? `<span class="hour-cell cell-empty">—</span>`
       : `<span class="hour-cell cell-gray">0h</span>`;
   }
-  const label = hrs.toFixed(1) + 'h';
+  const label = hrs.toFixed(2) + 'h';
   if (isWeekend) return `<span class="hour-cell cell-empty">${label}</span>`;
   let cls;
   if (hrs >= 7 && hrs <= 9)      cls = 'cell-green';

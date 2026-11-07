@@ -222,6 +222,10 @@ Always include the timezone offset in your timestamps so entries land on the rig
 
 In the day panel, **double-click an entry's time** to edit its start and end. The duration updates as you type; **✓** (or Enter) saves and **✕** (or Esc) cancels. Times must stay on the same day with the end after the start. If the new time overlaps another entry you'll get a warning, and clicking ✓ again saves anyway. Save or discard any unsaved description/tag edits in the panel first, since saving a time reloads the week. Running timers can't be edited.
 
+### Resizing entries in the calendar
+
+Click the **✎** button in the calendar's top-left corner to turn on edit mode, then drag a block's **bottom edge** to change its end time. It snaps to quarter-hours. The new time is staged with **✓** / **✕** (or Enter / Esc), and nothing is saved until you confirm. Overlaps ask for a second ✓, and unsaved edits in the day panel must be saved or discarded first. Running timers and entries crossing midnight can't be resized. Edit mode turns off when you change week or developer.
+
 ### Searching
 
 - **Developer list:** type in the search box in the top bar to filter developers by name or email (case- and accent-insensitive). **Esc** or **×** clears it; the search is kept when you come back from a developer's week.
@@ -229,7 +233,7 @@ In the day panel, **double-click an entry's time** to edit its start and end. Th
 
 ### Calendar view
 
-Under the weekly heatmap, a read-only **calendar grid** shows each entry as a block placed at its actual time, sized to its duration. Use it to spot gaps, overlaps, and odd hours, and to compare against your real calendar. It opens on 8am–6pm, and you can scroll inside it for the rest of the day. Billable entries are dark blue, overlapping entries are outlined red, and hovering shows full details. Click a block to open that day's panel focused on just that entry (**Show all** or Esc to see the rest), or click a day header or empty space in a day column to open the whole day; hovering a day highlights its column and the matching heatmap cell. Times follow the configured `TIMEZONE_OFFSET`, so if your calendar app shows a different zone, compare accordingly.
+Under the weekly heatmap, a read-only **calendar grid** shows each entry as a block placed at its actual time, sized to its duration. Use it to spot gaps, overlaps, and odd hours, and to compare against your real calendar. It opens on 8am–6pm, and you can scroll inside it for the rest of the day. Billable entries are dark blue, overlapping entries are outlined red, and hovering shows full details. Click a block to open that day's panel focused on just that entry (the search box shows the focused entry; its **×**, **Show all**, or Esc brings back the rest), or click a day header or empty space in a day column to open the whole day; hovering a day highlights its column and the matching heatmap cell. Times follow the configured `TIMEZONE_OFFSET`, so if your calendar app shows a different zone, compare accordingly.
 
 ### Importing a whole week
 
