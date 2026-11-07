@@ -9,7 +9,7 @@ Built as a companion tool to [clickup-time-entries-sheet](https://github.com/you
 ## What it does
 
 **Weekly overview table**
-- One row per developer, columns Mon–Sun + Total
+- One row per developer, columns Mon–Sun (the week total is in the summary card)
 - Color-coded cells: green (on target), yellow (light/slightly over), red (anomaly), gray (no hours on a workday)
 - Targets: 8h/day, 40h/week
 - Week navigation (Prev / Next / This Week)
@@ -217,6 +217,11 @@ Open a **day** in your own week (click a day cell), then click **⬆ Import CSV*
 - Import runs per row: valid rows import even if others fail, and each row shows an **imported** / **failed** result.
 
 Always include the timezone offset in your timestamps so entries land on the right day and time.
+
+### Searching
+
+- **Developer list:** type in the search box in the top bar to filter developers by name or email (case- and accent-insensitive). **Esc** or **×** clears it; the search is kept when you come back from a developer's week.
+- **Day panel:** type in the panel's search box to filter that day's entries by description, ticket ID, or task name. Editing an entry never hides it mid-edit. The search clears when you open a different day.
 
 ### Calendar view
 

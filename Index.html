@@ -49,13 +49,18 @@
     height: var(--header-h);
     background: var(--surface);
     border-bottom: 1px solid var(--border);
-    display: flex;
+    /* v1.21.0: three zones. Equal 1fr side columns keep the week nav in the
+       true center of the screen regardless of how wide the sides are. */
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
     padding: 0 24px;
     gap: 16px;
     flex-shrink: 0;
     z-index: 10;
   }
+  .header-left   { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .header-center { display: flex; align-items: center; justify-content: center; }
 
   .logo {
     font-family: 'DM Mono', monospace;
@@ -124,7 +129,25 @@
   }
 
   /* Header right side */
-  .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .header-right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+
+  /* Developer search (v1.21.0) — list screen only */
+  .dev-search { position: relative; display: flex; align-items: center; }
+  .dev-search.hidden { display: none; }
+  .search-input {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    border-radius: var(--radius); padding: 6px 26px 6px 10px; width: 220px;
+    font-family: 'DM Sans', sans-serif; font-size: 12px; outline: none;
+    transition: border-color .15s;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .search-input::placeholder { color: var(--muted); }
+  .search-clear {
+    position: absolute; right: 4px; background: none; border: none; color: var(--muted);
+    font-size: 15px; line-height: 1; cursor: pointer; padding: 2px 5px;
+  }
+  .search-clear:hover { color: var(--text); }
+  .search-clear.hidden { display: none; }
 
   /* View toggle — only on list screen */
   .view-toggle {
@@ -380,6 +403,9 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  /* v1.21.0: equal day columns; lead/trail spacers sized by JS to the calendar */
+  #mainTable { table-layout: fixed; }
+  #mainTable .hm-lead, #mainTable .hm-trail { padding: 0 !important; box-sizing: border-box; cursor: default; }
 
   thead th {
     font-family: 'DM Mono', monospace;
@@ -425,15 +451,6 @@
   .cell-gray   { background: var(--gray-bg);   color: var(--gray);   }
   .cell-empty  { color: var(--muted); }
 
-  .total-cell {
-    font-family: 'DM Mono', monospace;
-    font-size: 13px;
-    font-weight: 500;
-    padding: 5px 10px;
-    border-radius: 6px;
-    display: inline-block;
-    min-width: 58px;
-  }
 
   /* ── Detail Panel ─────────────────────────────────────────── */
   #panel {
@@ -466,6 +483,18 @@
   .panel-close:hover { color: var(--text); }
 
   .panel-body { flex: 1; overflow-y: auto; }
+
+  /* Day-panel search (v1.21.0) */
+  .panel-search { position: relative; display: flex; align-items: center; margin-left: auto; }
+  .panel-search .search-input { width: 190px; }
+  .panel-header .panel-close { margin-left: 0; }
+  .entry-row.search-hidden { display: none; }
+  .entry-aux.search-hidden { display: none; }
+  .panel-search-status {
+    padding: 8px 20px; font-size: 12px; color: var(--muted);
+    border-bottom: 1px solid var(--border); font-family: 'DM Mono', monospace;
+  }
+  .panel-search-status.hidden { display: none; }
 
   /* Day group */
   .day-group { border-bottom: 1px solid var(--border); }
@@ -998,19 +1027,27 @@
 
   <!-- Header -->
   <header>
-    <span class="logo">CU / TIME</span>
-    <div class="divider-v"></div>
+    <div class="header-left">
+      <span class="logo">CU / TIME</span>
+      <div class="divider-v"></div>
+      <button id="btnBack" onclick="goToList()">← Back</button>
+    </div>
 
-    <button id="btnBack" onclick="goToList()">← Back</button>
-
-    <div class="week-nav" id="weekNav">
-      <button id="btnPrev">&#8249;</button>
-      <span id="weekLabel">—</span>
-      <button id="btnNext">&#8250;</button>
-      <button class="btn-today" id="btnToday">TODAY</button>
+    <div class="header-center">
+      <div class="week-nav" id="weekNav">
+        <button id="btnPrev">&#8249;</button>
+        <span id="weekLabel">—</span>
+        <button id="btnNext">&#8250;</button>
+        <button class="btn-today" id="btnToday">TODAY</button>
+      </div>
     </div>
 
     <div class="header-right">
+      <div class="dev-search" id="devSearch">
+        <input type="text" class="search-input" id="devSearchInput"
+          placeholder="Search developers…" autocomplete="off" spellcheck="false" />
+        <button class="search-clear hidden" id="devSearchClear" title="Clear search">×</button>
+      </div>
       <div class="view-toggle" id="viewToggle">
         <button id="btnAll"  class="active" onclick="setView('all')">All</button>
         <button id="btnFavs"             onclick="setView('favs')">⭐ Favorites</button>
@@ -1048,6 +1085,11 @@
         <div class="panel-inner">
           <div class="panel-header">
             <span id="panelDayLabel" style="font-family:'DM Mono',monospace;font-size:12px;color:var(--muted)"></span>
+            <div class="panel-search" id="panelSearch">
+              <input type="text" class="search-input" id="panelSearchInput"
+                placeholder="Search entries…" autocomplete="off" spellcheck="false" />
+              <button class="search-clear hidden" id="panelSearchClear" title="Clear search">×</button>
+            </div>
             <button class="btn-import hidden" id="btnImportCsv" onclick="openImportPicker()" title="Import time from CSV">⬆ Import CSV</button>
             <button class="panel-close" onclick="closePanel()">×</button>
           </div>
@@ -1169,6 +1211,7 @@ function showListScreen() {
   document.getElementById('btnBack').classList.remove('visible');
   document.getElementById('weekNav').classList.remove('visible');
   document.getElementById('viewToggle').classList.remove('hidden');
+  document.getElementById('devSearch').classList.remove('hidden');
   closePanel();
 }
 
@@ -1179,6 +1222,7 @@ function showTimeScreen() {
   document.getElementById('btnBack').classList.add('visible');
   document.getElementById('weekNav').classList.add('visible');
   document.getElementById('viewToggle').classList.add('hidden');
+  document.getElementById('devSearch').classList.add('hidden');
 }
 
 function goToList() {
@@ -1219,8 +1263,11 @@ function renderAccessDenied(reason) {
 }
 
 function renderList() {
-  const favs = state.members.filter(m => m.isFavorite);
-  const rest = state.members.filter(m => !m.isFavorite);
+  // v1.21.0: live developer search (name + email, case/accent-insensitive).
+  const q = normSearch(state.memberQuery || '');
+  const match = m => !q || normSearch(m.name).includes(q) || normSearch(m.email).includes(q);
+  const favs = state.members.filter(m => m.isFavorite && match(m));
+  const rest = state.members.filter(m => !m.isFavorite && match(m));
 
   // Apply view filter
   const showFavs = state.view === 'favs';
@@ -1230,7 +1277,9 @@ function renderList() {
 
   if (showFavs) {
     if (favs.length === 0) {
-      html = '<div class="empty-state"><div class="icon">⭐</div><p>No favorites yet. Switch to All and star some developers.</p></div>';
+      html = q
+        ? '<div class="empty-state"><div class="icon">🔍</div><p>No matches.</p></div>'
+        : '<div class="empty-state"><div class="icon">⭐</div><p>No favorites yet. Switch to All and star some developers.</p></div>';
     } else {
       html += '<div class="dev-grid">' + favs.map(m => devCard(m)).join('') + '</div>';
     }
@@ -1245,6 +1294,8 @@ function renderList() {
     }
     if (state.members.length === 0) {
       html = '<div class="empty-state"><div class="icon">👥</div><p>No team members found.</p></div>';
+    } else if (q && favs.length === 0 && rest.length === 0) {
+      html = '<div class="empty-state"><div class="icon">🔍</div><p>No matches.</p></div>';
     }
   }
 
@@ -1282,6 +1333,26 @@ function toggleFav(event, userId) {
     .withFailureHandler(err => showToast('Could not update favorites: ' + err.message, true))
     .toggleFavorite(userId);
 }
+
+// Case- and accent-insensitive normalization shared by both searches (v1.21.0).
+function normSearch(str) {
+  return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+(function wireDevSearch() {
+  const inp = document.getElementById('devSearchInput');
+  const clr = document.getElementById('devSearchClear');
+  const apply = () => {
+    state.memberQuery = inp.value;
+    clr.classList.toggle('hidden', !inp.value);
+    if (state.members) renderList();
+  };
+  inp.addEventListener('input', apply);
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { inp.value = ''; apply(); }
+  });
+  clr.addEventListener('click', () => { inp.value = ''; apply(); inp.focus(); });
+})();
 
 function setView(v) {
   state.view = v;
@@ -1372,12 +1443,16 @@ function renderTimeScreen() {
   updateWeekImportButton();
 
   // Table head
+  // v1.21.0: no Total column (Week Total lives in the summary card). A blank
+  // lead cell mirrors the calendar's hour gutter and a trail cell mirrors its
+  // scrollbar, so day columns line up. Widths are measured from the calendar
+  // DOM after it renders (syncHeatmapToCalendar), not hardcoded.
   const head = document.getElementById('tableHead');
-  let headHtml = '<tr>';
+  let headHtml = '<tr><th class="hm-lead"></th>';
   DAY_KEYS.forEach((_, i) => {
     headHtml += `<th>${formatDayHeader(state.weekStartMs, i)}</th>`;
   });
-  headHtml += '<th>Total</th></tr>';
+  headHtml += '<th class="hm-trail"></th></tr>';
   head.innerHTML = headHtml;
 
   // Table body — single row for this developer. Always render the day cells
@@ -1386,7 +1461,7 @@ function renderTimeScreen() {
   const body   = document.getElementById('tableBody');
   const byDay  = data.byDay;
 
-  let row = '<tr>';
+  let row = '<tr><td class="hm-lead"></td>';
   DAY_KEYS.forEach((key, idx) => {
     const ms      = byDay[key] || 0;
     const hrs     = ms / 3600000;
@@ -1397,11 +1472,27 @@ function renderTimeScreen() {
     </td>`;
   });
 
-  const totalH = byDay.total / 3600000;
-  row += `<td>${totalCell(totalH, data.targets.week)}</td></tr>`;
+  row += '<td class="hm-trail"></td></tr>';
   body.innerHTML = row;
 
   renderCalendar();
+  syncHeatmapToCalendar();
+}
+
+// Measure the calendar's gutter (incl. its left border) and its right-hand
+// chrome (border + scrollbar, whatever width the browser draws) and size the
+// heatmap's lead/trail cells to match, so the 7 day columns align.
+function syncHeatmapToCalendar() {
+  const sc = document.querySelector('#calWrap .cal-scroll');
+  const gutter = sc && sc.querySelector('.cal-gutter');
+  if (!sc || !gutter) return;
+  const scBox = sc.getBoundingClientRect();
+  const lead  = gutter.getBoundingClientRect().right - scBox.left;
+  const trail = Math.max(0, (sc.offsetWidth - sc.clientWidth) - sc.clientLeft);
+  const set = (sel, w) => document.querySelectorAll('#mainTable ' + sel)
+    .forEach(c => { c.style.width = w + 'px'; });
+  set('.hm-lead', lead);
+  set('.hm-trail', trail);
 }
 
 // ── Calendar view (v1.20.0) ───────────────────────────────────
@@ -1575,6 +1666,13 @@ function openDayPanel(dayKey, dayIdx) {
   document.getElementById('panel').classList.add('open');
   updateImportButton();
 
+  // Search text survives rebuilds of the same day; a different day clears it.
+  const panelKey = state.weekStartMs + '|' + dayKey;
+  if (state.panelSearchKey !== panelKey) {
+    state.panelSearchKey = panelKey;
+    setPanelSearch('');
+  }
+
   const body = document.getElementById('panelBody');
 
   if (entries.length === 0) {
@@ -1582,9 +1680,10 @@ function openDayPanel(dayKey, dayIdx) {
     return;
   }
 
-  let html = '';
+  let html = '<div class="panel-search-status hidden" id="panelSearchStatus"></div>';
   entries.forEach(e => { html += renderEntryRow(e); });
   body.innerHTML = html;
+  applyPanelSearch();
 
   body.querySelectorAll('.field-input').forEach(el => {
     el.addEventListener('input', () => markDirty(el));
@@ -1606,15 +1705,64 @@ function autoResize(el) {
 function closePanel() {
   document.querySelectorAll('body > .tag-dd-menu').forEach(m => closeTagMenu(m));
   state.selectedDayKey = null;
+  state.panelSearchKey = null;
+  setPanelSearch('');
   document.getElementById('panel').classList.remove('open');
   if (state.weekData) renderTimeScreen();
 }
+
+// ── Day-panel search (v1.21.0) ────────────────────────────────
+// Filters only when the search text changes (or after a panel rebuild).
+// Rows are hidden, never removed, so unsaved edits on hidden rows survive.
+function setPanelSearch(val) {
+  const inp = document.getElementById('panelSearchInput');
+  if (!inp) return;
+  inp.value = val;
+  document.getElementById('panelSearchClear').classList.toggle('hidden', !val);
+}
+
+function applyPanelSearch() {
+  const body = document.getElementById('panelBody');
+  const inp  = document.getElementById('panelSearchInput');
+  if (!body || !inp) return;
+  const q = normSearch(inp.value);
+  const rows = body.querySelectorAll('.entry-row');
+  let shown = 0;
+  rows.forEach(r => {
+    const hit = !q || (r.dataset.search || '').includes(q);
+    if (hit) shown++;
+    r.classList.toggle('search-hidden', !hit);
+    body.querySelectorAll('.entry-aux[data-eid="' + r.dataset.eid + '"]')
+      .forEach(a => a.classList.toggle('search-hidden', !hit));
+  });
+  const status = document.getElementById('panelSearchStatus');
+  if (status) {
+    status.classList.toggle('hidden', !q);
+    status.textContent = !q ? '' : (shown ? shown + ' of ' + rows.length + ' entries' : 'No matches');
+  }
+}
+
+(function wirePanelSearch() {
+  const inp = document.getElementById('panelSearchInput');
+  const clr = document.getElementById('panelSearchClear');
+  const apply = () => {
+    clr.classList.toggle('hidden', !inp.value);
+    applyPanelSearch();
+  };
+  inp.addEventListener('input', apply);
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { inp.value = ''; apply(); }
+  });
+  clr.addEventListener('click', () => { inp.value = ''; apply(); inp.focus(); });
+})();
 
 function renderEntryRow(e) {
   const hrs = (e.durationMs / 3600000).toFixed(2) + 'h';
   const displayId = e.customId || e.taskId;
   const canSplit = e.durationMs >= 1800000; // >= 30 min
-  return `<div class="entry-row" id="row-${e.id}">
+  // data-search is captured at render, so later edits never re-filter a row.
+  const searchText = [e.description, e.customId, e.taskName].join(' ');
+  return `<div class="entry-row" id="row-${e.id}" data-eid="${e.id}" data-search="${esc(normSearch(searchText))}">
     <div>
       <div class="entry-meta">
         ${displayId ? `<span class="task-id" onclick="openTask('${esc(displayId)}')" title="Open in ClickUp">${esc(displayId)}</span>` : ''}
@@ -1659,8 +1807,8 @@ function renderEntryRow(e) {
       ${hrs}
     </div>
   </div>
-  <div id="split-${e.id}"></div>
-  <div id="reassign-${e.id}"></div>`;
+  <div class="entry-aux" id="split-${e.id}" data-eid="${e.id}"></div>
+  <div class="entry-aux" id="reassign-${e.id}" data-eid="${e.id}"></div>`;
 }
 
 // ── Save entry ─────────────────────────────────────────────────
@@ -3589,11 +3737,6 @@ function hourCell(hrs, isWeekend) {
   return `<span class="hour-cell ${cls}">${label}</span>`;
 }
 
-function totalCell(hrs, target) {
-  const label = hrs.toFixed(1) + 'h';
-  if (hrs === 0) return `<span class="total-cell cell-gray">${label}</span>`;
-  return `<span class="total-cell ${totalColorClass(hrs, target)}">${label}</span>`;
-}
 
 function totalColorClass(hrs, target) {
   if (hrs >= target * 0.9 && hrs <= target * 1.1)  return 'cell-green';

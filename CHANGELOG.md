@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.21.0] — 2026-11-06
+
+### Added
+- **Developer search** in the top bar (developer list only, left of All / Favorites). Filters both Favorites and Team as you type, matching name and email, case- and accent-insensitive (e.g. "munoz" finds Muñoz). Empty sections hide; "No matches" when nothing fits. **×** or **Esc** clears it. The text is kept when you open a developer and come back with Back.
+- **Day-panel search** in the day panel header (Import CSV moved next to ×). Filters entries as you type by description, ticket ID, and task name, case- and accent-insensitive, with an "N of M entries" / "No matches" line. **×** or **Esc** clears it. Rows are hidden, not removed, so unsaved edits on hidden rows are kept, and editing an entry never makes it disappear (the filter only re-runs when the search text changes). The search survives panel rebuilds (refresh, save, import) for the same day; opening a different day, or closing the panel, clears it.
+
+### Changed
+- **Week navigation is centered in the top bar.** The header is now three zones (left: logo + Back; center: ‹ date range › TODAY; right: search, view toggle, Settings, Refresh), with equal side columns so the week nav sits in the true center. This separates ‹ from Back to prevent misclicks.
+- **Heatmap columns now line up with the calendar.** The heatmap's **Total** column is removed (Week Total in the summary card shows the same figure). A blank lead cell mirrors the calendar's hour gutter and a trailing cell mirrors its scrollbar; both widths are measured from the rendered calendar rather than hardcoded, so alignment holds whatever scrollbar the browser draws. The heatmap uses fixed table layout so the 7 day columns are equal.
+
+### Removed
+- `totalCell()` and the `.total-cell` style (no longer used).
+
 ## [1.20.0] — 2026-10-16
 
 ### Added
