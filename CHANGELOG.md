@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.22.1] — 2026-11-06
+
+### Added
+- **Clicking a calendar block focuses the day panel on that exact entry.** The panel opens on the block's day showing only that entry, with a "Showing 1 selected entry · Show all" line. It filters by entry, not text, so other entries on the same ticket stay hidden, and overlapping blocks select exactly the one clicked.
+  - The focus clears with **Show all**, **Esc** (outside an input, so the time editor keeps its own Esc), typing in the panel search, opening a different day, or closing the panel. Clicking a block also clears any search text.
+  - Clicking a day header, empty space in a day column, or a heatmap cell opens the day unfiltered.
+  - The focus survives panel rebuilds of the same day (refresh, saving a time or description, import), so you can edit the focused entry and stay on it. If the focused entry no longer exists after a rebuild, the panel shows all entries.
+
 ## [1.22.0] — 2026-11-06
 
 ### Added

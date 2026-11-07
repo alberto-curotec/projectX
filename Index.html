@@ -503,6 +503,11 @@
     border-bottom: 1px solid var(--border); font-family: 'DM Mono', monospace;
   }
   .panel-search-status.hidden { display: none; }
+  .psf-showall {
+    background: none; border: none; padding: 0; cursor: pointer;
+    color: var(--accent); font: inherit; text-decoration: underline;
+  }
+  .psf-showall:hover { color: var(--text); }
 
   /* Day group */
   .day-group { border-bottom: 1px solid var(--border); }
@@ -1497,7 +1502,7 @@ function renderTimeScreen() {
     const hrs     = ms / 3600000;
     const isWeekend = (idx === 5 || idx === 6);
     const selected  = state.selectedDayKey === key;
-    row += `<td class="${selected ? 'selected' : ''}" data-day="${idx}" onclick="openDayPanel('${key}', ${idx})" style="cursor:pointer">
+    row += `<td class="${selected ? 'selected' : ''}" data-day="${idx}" onclick="openDayFromUser('${key}', ${idx})" style="cursor:pointer">
       ${hourCell(hrs, isWeekend)}
     </td>`;
   });
@@ -1651,7 +1656,7 @@ function renderCalendar() {
         (sg.overlap ? ' overlap' : '') + (sg.running ? ' running' : '');
       const timeLine = h >= 36
         ? `<div class="cal-block-time">${esc(fmtHM(e.start))} – ${esc(sg.running ? 'now' : fmtHM(realEnd))}</div>` : '';
-      blocks += `<div class="${cls}" data-day="${i}" title="${esc(tip)}"
+      blocks += `<div class="${cls}" data-day="${i}" data-eid="${esc(e.id)}" title="${esc(tip)}"
         style="top:${top}px;height:${h}px;left:calc(${left}% + 2px);width:calc(${w}% - 4px)">
         <div class="cal-block-label">${esc(label)}</div>${timeLine}</div>`;
     });
@@ -1679,7 +1684,11 @@ function renderCalendar() {
   };
   sc.addEventListener('click', ev => {
     const i = dayFrom(ev.target);
-    if (i >= 0) openDayPanel(DAY_KEYS[i], i);
+    if (i < 0) return;
+    // v1.22.1: a block focuses the panel on that exact entry; a header or
+    // empty space opens the day unfiltered.
+    const block = ev.target.closest('.cal-block');
+    openDayFromUser(DAY_KEYS[i], i, block ? block.dataset.eid : null);
   });
 
   // v1.21.1: hovering a calendar day tints its whole column (header + body)
@@ -1720,6 +1729,7 @@ function openDayPanel(dayKey, dayIdx) {
   const panelKey = state.weekStartMs + '|' + dayKey;
   if (state.panelSearchKey !== panelKey) {
     state.panelSearchKey = panelKey;
+    state.panelFocusId = null;
     setPanelSearch('');
   }
 
@@ -1759,6 +1769,7 @@ function closePanel() {
   document.querySelectorAll('body > .tag-dd-menu').forEach(m => closeTagMenu(m));
   state.selectedDayKey = null;
   state.panelSearchKey = null;
+  state.panelFocusId = null;
   setPanelSearch('');
   document.getElementById('panel').classList.remove('open');
   if (state.weekData) renderTimeScreen();
@@ -1774,15 +1785,35 @@ function setPanelSearch(val) {
   document.getElementById('panelSearchClear').classList.toggle('hidden', !val);
 }
 
+// v1.22.1: user-initiated day opens (heatmap cell, calendar header / empty
+// space / block). Panel rebuilds (refresh, saves, imports) call openDayPanel
+// directly and therefore keep the current focus. focusEid = filter to that
+// exact entry; null = unfiltered (the text search, if any, is kept).
+function openDayFromUser(dayKey, dayIdx, focusEid) {
+  openDayPanel(dayKey, dayIdx);
+  state.panelFocusId = focusEid || null;
+  if (focusEid) setPanelSearch('');
+  applyPanelSearch();
+}
+
+function clearPanelFocus() {
+  if (!state.panelFocusId) return;
+  state.panelFocusId = null;
+  applyPanelSearch();
+}
+
 function applyPanelSearch() {
   const body = document.getElementById('panelBody');
   const inp  = document.getElementById('panelSearchInput');
   if (!body || !inp) return;
-  const q = normSearch(inp.value);
   const rows = body.querySelectorAll('.entry-row');
+  // Drop a focus whose entry no longer exists (e.g. deleted, then rebuilt).
+  if (state.panelFocusId && ![...rows].some(r => r.dataset.eid === state.panelFocusId)) state.panelFocusId = null;
+  const focus = state.panelFocusId;
+  const q = focus ? '' : normSearch(inp.value);
   let shown = 0;
   rows.forEach(r => {
-    const hit = !q || (r.dataset.search || '').includes(q);
+    const hit = focus ? r.dataset.eid === focus : (!q || (r.dataset.search || '').includes(q));
     if (hit) shown++;
     r.classList.toggle('search-hidden', !hit);
     body.querySelectorAll('.entry-aux[data-eid="' + r.dataset.eid + '"]')
@@ -1790,8 +1821,13 @@ function applyPanelSearch() {
   });
   const status = document.getElementById('panelSearchStatus');
   if (status) {
-    status.classList.toggle('hidden', !q);
-    status.textContent = !q ? '' : (shown ? shown + ' of ' + rows.length + ' entries' : 'No matches');
+    if (focus) {
+      status.classList.remove('hidden');
+      status.innerHTML = 'Showing 1 selected entry · <button class="psf-showall" type="button">Show all</button>';
+    } else {
+      status.classList.toggle('hidden', !q);
+      status.textContent = !q ? '' : (shown ? shown + ' of ' + rows.length + ' entries' : 'No matches');
+    }
   }
 }
 
@@ -1799,6 +1835,7 @@ function applyPanelSearch() {
   const inp = document.getElementById('panelSearchInput');
   const clr = document.getElementById('panelSearchClear');
   const apply = () => {
+    state.panelFocusId = null; // typing / clearing the search ends a block focus
     clr.classList.toggle('hidden', !inp.value);
     applyPanelSearch();
   };
@@ -1807,6 +1844,17 @@ function applyPanelSearch() {
     if (ev.key === 'Escape') { inp.value = ''; apply(); }
   });
   clr.addEventListener('click', () => { inp.value = ''; apply(); inp.focus(); });
+
+  // "Show all" in the status line (delegated; the line is re-rendered).
+  document.getElementById('panelBody').addEventListener('click', ev => {
+    if (ev.target.closest('.psf-showall')) clearPanelFocus();
+  });
+  // Esc anywhere (outside an input, so the time editor keeps its own Esc).
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || !state.panelFocusId) return;
+    if (ev.target.closest && ev.target.closest('input, textarea, select')) return;
+    clearPanelFocus();
+  });
 })();
 
 function renderEntryRow(e) {

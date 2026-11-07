@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.22.0
+// Version: 1.22.1
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────

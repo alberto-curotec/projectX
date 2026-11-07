@@ -229,7 +229,7 @@ In the day panel, **double-click an entry's time** to edit its start and end. Th
 
 ### Calendar view
 
-Under the weekly heatmap, a read-only **calendar grid** shows each entry as a block placed at its actual time, sized to its duration. Use it to spot gaps, overlaps, and odd hours, and to compare against your real calendar. It opens on 8am–6pm, and you can scroll inside it for the rest of the day. Billable entries are dark blue, overlapping entries are outlined red, and hovering shows full details. Click a block, a day header, or empty space in a day column to open that day's panel; hovering a day highlights its column and the matching heatmap cell. Times follow the configured `TIMEZONE_OFFSET`, so if your calendar app shows a different zone, compare accordingly.
+Under the weekly heatmap, a read-only **calendar grid** shows each entry as a block placed at its actual time, sized to its duration. Use it to spot gaps, overlaps, and odd hours, and to compare against your real calendar. It opens on 8am–6pm, and you can scroll inside it for the rest of the day. Billable entries are dark blue, overlapping entries are outlined red, and hovering shows full details. Click a block to open that day's panel focused on just that entry (**Show all** or Esc to see the rest), or click a day header or empty space in a day column to open the whole day; hovering a day highlights its column and the matching heatmap cell. Times follow the configured `TIMEZONE_OFFSET`, so if your calendar app shows a different zone, compare accordingly.
 
 ### Importing a whole week
 
