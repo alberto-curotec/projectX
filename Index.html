@@ -333,6 +333,51 @@
 
   /* Weekly table */
   .table-wrap { min-width: 600px; }
+  /* ── Calendar view (v1.20.0) ─────────────────────────────── */
+  #calWrap { margin-top: 24px; min-width: 600px; }
+  .cal-scroll {
+    position: relative; overflow-y: auto; overflow-x: hidden;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .cal-head {
+    position: sticky; top: 0; z-index: 3; display: flex; height: 34px;
+    background: var(--surface2); border-bottom: 1px solid var(--border);
+  }
+  .cal-corner { width: 56px; flex-shrink: 0; }
+  .cal-dayhead {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--muted); border-left: 1px solid var(--border);
+  }
+  .cal-dayhead.selected { color: var(--accent); }
+  .cal-grid { display: flex; position: relative; }
+  .cal-gutter { width: 56px; flex-shrink: 0; position: relative; }
+  .cal-hour {
+    position: absolute; right: 6px; transform: translateY(-50%);
+    font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); white-space: nowrap;
+  }
+  /* NOTE: 60px/30px gridlines must match CAL_PX_PER_HOUR in JS. */
+  .cal-daycol {
+    flex: 1; position: relative; border-left: 1px solid var(--border);
+    background-image:
+      repeating-linear-gradient(to bottom, var(--border) 0, var(--border) 1px, transparent 1px, transparent 60px),
+      repeating-linear-gradient(to bottom, transparent 0, transparent 30px, rgba(255,255,255,.03) 30px, rgba(255,255,255,.03) 31px, transparent 31px, transparent 60px);
+  }
+  .cal-block {
+    position: absolute; box-sizing: border-box; overflow: hidden; cursor: pointer;
+    border-radius: 4px; padding: 1px 5px; font-size: 10.5px; line-height: 13px;
+    color: var(--text); border: 1px solid rgba(255,255,255,.08);
+    transition: filter .12s;
+  }
+  .cal-block:hover { filter: brightness(1.25); z-index: 2; }
+  .cal-block.bill-yes { background: #191970; border-color: #2c2ca8; }
+  .cal-block.bill-no  { background: var(--surface2); border-color: var(--border); }
+  .cal-block.overlap  { border: 1.5px solid var(--red); }
+  .cal-block.running  { border-style: dashed; }
+  .cal-block-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal-block-time  { font-family: 'DM Mono', monospace; font-size: 9.5px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   table { width: 100%; border-collapse: separate; border-spacing: 0; }
 
@@ -997,6 +1042,7 @@
             <tbody id="tableBody"></tbody>
           </table>
         </div>
+        <div id="calWrap"></div>
       </div>
       <div id="panel">
         <div class="panel-inner">
@@ -1354,6 +1400,162 @@ function renderTimeScreen() {
   const totalH = byDay.total / 3600000;
   row += `<td>${totalCell(totalH, data.targets.week)}</td></tr>`;
   body.innerHTML = row;
+
+  renderCalendar();
+}
+
+// ── Calendar view (v1.20.0) ───────────────────────────────────
+// Read-only week grid under the heatmap. 24h loaded at CAL_PX_PER_HOUR; the
+// grid's own scroll box shows CAL_VIEW_START..CAL_VIEW_END and opens at 8am.
+// Built purely from state.weekData.entries (no extra server calls, same
+// access scoping as the heatmap). Times use the configured zone (shiftedDate).
+var CAL_PX_PER_HOUR = 60;
+var CAL_VIEW_START  = 8;   // default visible window start (hour)
+var CAL_VIEW_END    = 18;  // default visible window end (hour)
+
+// Pure layout: entries + the week's 7 configured-zone day-strings → per-day
+// positioned segments. Entries crossing midnight are split per day; a running
+// timer (non-positive duration) ends at nowMs. Overlapping segments within a
+// day share the width side by side (greedy column assignment per cluster);
+// any segment that overlaps another is flagged `overlap`. Touching edges
+// (end === start) are not an overlap. Times in ms; tzOffsetMin = configured offset.
+function layoutCalendar(entries, dayStrings, tzOffsetMin, nowMs) {
+  const DAY_MS = 86400000, off = tzOffsetMin * 60000;
+  const dayIdx = {};
+  dayStrings.forEach((d, i) => { dayIdx[d] = i; });
+  const dsOf = ms => {
+    const d = new Date(ms + off);
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getUTCDate()).padStart(2, '0');
+  };
+  const dayStartOf = ms => { const z = ms + off; return z - (((z % DAY_MS) + DAY_MS) % DAY_MS) - off; };
+
+  const perDay = dayStrings.map(() => []);
+  (entries || []).forEach(e => {
+    const start = Number(e.start);
+    const running = !(Number(e.durationMs) > 0);
+    let end = running ? Math.max(nowMs, start) : Number(e.end);
+    if (!(end > start)) return; // nothing to draw
+    let segStart = start;
+    while (segStart < end) {
+      const dStart = dayStartOf(segStart);
+      const segEnd = Math.min(end, dStart + DAY_MS);
+      const i = dayIdx[dsOf(segStart)];
+      if (i !== undefined) {
+        perDay[i].push({
+          entry: e, running: running,
+          startMin: (segStart - dStart) / 60000,
+          endMin:   (segEnd - dStart) / 60000,
+          contBefore: segStart > start, contAfter: segEnd < end,
+        });
+      }
+      segStart = segEnd;
+    }
+  });
+
+  perDay.forEach(segs => {
+    segs.sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+    // Overlap flag (strict).
+    segs.forEach((a, i) => {
+      a.overlap = segs.some((b, j) => j !== i && a.startMin < b.endMin && b.startMin < a.endMin);
+    });
+    // Clusters of transitively overlapping segments → columns.
+    let cluster = [], clusterEnd = -1;
+    const flush = () => {
+      const colEnds = [];
+      cluster.forEach(s => {
+        let c = colEnds.findIndex(endMin => endMin <= s.startMin);
+        if (c === -1) { c = colEnds.length; colEnds.push(s.endMin); } else colEnds[c] = s.endMin;
+        s.col = c;
+      });
+      cluster.forEach(s => { s.cols = colEnds.length; });
+      cluster = []; clusterEnd = -1;
+    };
+    segs.forEach(s => {
+      if (cluster.length && s.startMin >= clusterEnd) flush();
+      cluster.push(s);
+      clusterEnd = Math.max(clusterEnd, s.endMin);
+    });
+    if (cluster.length) flush();
+  });
+  return perDay;
+}
+
+function renderCalendar() {
+  const wrap = document.getElementById('calWrap');
+  if (!wrap) return;
+  const data = state.weekData;
+  if (!data) { wrap.innerHTML = ''; return; }
+
+  const dayStrings = [];
+  for (let i = 0; i < 7; i++) dayStrings.push(panelDayString(state.weekStartMs, i));
+  const perDay = layoutCalendar(data.entries || [], dayStrings, state.tzOffsetMin || 0, Date.now());
+  const px = CAL_PX_PER_HOUR, gridH = 24 * px;
+
+  // Preserve scroll across re-renders of the same member+week (renderTimeScreen
+  // runs on every day-cell click); jump to 8am only for a new member/week.
+  const key = (state.selectedUser && state.selectedUser.id) + '|' + state.weekStartMs;
+  const prev = wrap.querySelector('.cal-scroll');
+  const keepTop = (prev && state.calKey === key) ? prev.scrollTop : null;
+
+  let gutter = '';
+  for (let h = 0; h < 24; h++) {
+    const lbl = h === 0 ? '' : ((h % 12 || 12) + (h < 12 ? ' AM' : ' PM'));
+    gutter += `<div class="cal-hour" style="top:${h * px}px">${lbl}</div>`;
+  }
+
+  let head = '<div class="cal-corner"></div>', cols = '';
+  perDay.forEach((segs, i) => {
+    const sel = state.selectedDayIdx === i && state.selectedDayKey ? ' selected' : '';
+    head += `<div class="cal-dayhead${sel}">${esc(formatDayHeader(state.weekStartMs, i))}</div>`;
+    let blocks = '';
+    segs.forEach(sg => {
+      const e = sg.entry;
+      const top = sg.startMin / 60 * px;
+      const h = Math.max(3, (sg.endMin - sg.startMin) / 60 * px);
+      const w = 100 / sg.cols, left = sg.col * w;
+      const label = (e.customId ? e.customId + ' · ' : '') + (e.description || e.taskName || '');
+      const realEnd = sg.running ? Date.now() : Number(e.end);
+      const tip = [
+        fmtHM(e.start) + ' – ' + (sg.running ? 'running' : fmtHM(realEnd)) +
+          ' (' + fmtDur(realEnd - Number(e.start)) + ')',
+        (e.customId ? e.customId + ' — ' : '') + (e.taskName || ''),
+        e.description || '',
+        'Tag: ' + ((e.tags && e.tags.length) ? e.tags.join(', ') : '—'),
+        e.billable ? 'Billable' : 'Non-billable',
+        sg.overlap ? '⚠ Overlaps another entry' : '',
+      ].filter(Boolean).join('\n');
+      const cls = 'cal-block ' + (e.billable ? 'bill-yes' : 'bill-no') +
+        (sg.overlap ? ' overlap' : '') + (sg.running ? ' running' : '');
+      const timeLine = h >= 36
+        ? `<div class="cal-block-time">${esc(fmtHM(e.start))} – ${esc(sg.running ? 'now' : fmtHM(realEnd))}</div>` : '';
+      blocks += `<div class="${cls}" data-day="${i}" title="${esc(tip)}"
+        style="top:${top}px;height:${h}px;left:calc(${left}% + 2px);width:calc(${w}% - 4px)">
+        <div class="cal-block-label">${esc(label)}</div>${timeLine}</div>`;
+    });
+    cols += `<div class="cal-daycol" data-day="${i}" style="height:${gridH}px">${blocks}</div>`;
+  });
+
+  wrap.innerHTML =
+    `<div class="cal-scroll" style="height:${(CAL_VIEW_END - CAL_VIEW_START) * px + 34}px">
+       <div class="cal-head">${head}</div>
+       <div class="cal-grid">
+         <div class="cal-gutter" style="height:${gridH}px">${gutter}</div>
+         ${cols}
+       </div>
+     </div>`;
+
+  const sc = wrap.querySelector('.cal-scroll');
+  sc.scrollTop = (keepTop !== null) ? keepTop : CAL_VIEW_START * px;
+  state.calKey = key;
+
+  // Click a block → open that day's panel (event delegation; no inline handlers).
+  sc.addEventListener('click', ev => {
+    const b = ev.target.closest('.cal-block');
+    if (!b) return;
+    const i = +b.dataset.day;
+    openDayPanel(DAY_KEYS[i], i);
+  });
 }
 
 // ── Panel: Day detail ──────────────────────────────────────────

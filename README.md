@@ -218,6 +218,10 @@ Open a **day** in your own week (click a day cell), then click **⬆ Import CSV*
 
 Always include the timezone offset in your timestamps so entries land on the right day and time.
 
+### Calendar view
+
+Under the weekly heatmap, a read-only **calendar grid** shows each entry as a block placed at its actual time, sized to its duration. Use it to spot gaps, overlaps, and odd hours, and to compare against your real calendar. It opens on 8am–6pm, and you can scroll inside it for the rest of the day. Billable entries are dark blue, overlapping entries are outlined red, and hovering shows full details. Click a block to open that day's panel. Times follow the configured `TIMEZONE_OFFSET`, so if your calendar app shows a different zone, compare accordingly.
+
 ### Importing a whole week
 
 Instead of importing one day at a time, you can import an **entire week** in one pass. On your own week view, click **⬆ Import week** next to the Week Total. It works just like the day import — same CSV format, same preview, same per-row blocking — with these differences:

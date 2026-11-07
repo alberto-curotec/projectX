@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.20.0] — 2026-10-16
+
+### Added
+- **Calendar view under the heatmap.** A read-only Mon–Sun hour grid shows how the week's ClickUp time entries fill the day, for visual comparison against your real calendar. All 24 hours are loaded at 60px per hour, in the grid's own scroll box, which is sized to show 8am–6pm and opens at 8am. The page still scrolls normally around it.
+  - Blocks are proportional to logged time and labelled with the ticket ID and description (ellipsis when long). Blocks 36px or taller (≥ 36 min) add a time-range line. Hover any block for full details: time range, duration, task, description, tag, billable, and an overlap warning.
+  - Billable entries are midnight blue and non-billable entries neutral. **Overlapping entries sit side by side with a red outline.** A running timer is drawn to "now" with a dashed border. Entries crossing midnight are split across both days.
+  - Clicking a block opens that day's detail panel.
+  - The scroll position is kept when the view re-renders (e.g. clicking day cells or refreshing). It only resets to 8am when you switch developer or week.
+- The calendar is built from the already-loaded week data, so there are no extra ClickUp calls and the same access scoping applies (admins see anyone, everyone else only themselves). Times use the configured `TIMEZONE_OFFSET`, the same as the heatmap.
+
 ## [1.19.0] — 2026-09-04
 
 ### Added
