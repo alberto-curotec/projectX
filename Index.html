@@ -4104,7 +4104,7 @@ function renderTicketDD(dd, i, tasks, fromCache) {
 
 // ── Frequent tickets (v1.29.0) ────────────────────────────────
 // Focusing an EMPTY ticket field (New entry card, day/week importer rows)
-// opens the viewer's top 5 tickets from their last 15 days. Picking one goes
+// opens the viewer's top 10 tickets from their last 15 days. Picking one goes
 // through the normal select + resolve path; typing closes the list.
 function loadFrequentTickets(done) {
   if (state.frequentTickets && Date.now() - state.frequentAt < 10 * 60000) { done(state.frequentTickets); return; }
@@ -4125,6 +4125,7 @@ function showFrequentTickets(inp, dd, i) {
       list.map(t => `<li class="csv-ticket-opt" ${attr(t)}>
         <span class="csv-ticket-opt-id">${esc(t.id)}</span><span class="csv-ticket-opt-name">${esc(t.name)}</span></li>`).join('');
     positionTicketDD(dd);
+    dd.style.maxHeight = '360px';   // room for all 10 without scrolling (cleared on close)
     dd.classList.add('open');
   });
 }
@@ -4946,7 +4947,7 @@ function setSettingsLocked(on, text) {
 
 // ── Version tag (v1.28.1) ─────────────────────────────────────
 // Keep in sync with APP_VERSION in Code.gs and the CHANGELOG.
-var UI_VERSION = '1.29.0';
+var UI_VERSION = '1.29.1';
 function renderAppVersion(serverVersion) {
   const el = document.getElementById('appVersion');
   if (!el) return;

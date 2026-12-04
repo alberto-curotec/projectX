@@ -1,10 +1,10 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.29.0
+// Version: 1.29.1
 // ============================================================
 
 // Keep in sync with the header above, UI_VERSION in Index.html and the CHANGELOG.
-const APP_VERSION = '1.29.0';
+const APP_VERSION = '1.29.1';
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
 const SPREADSHEET_ID = '1xFMDMGj5g7RCEKKvkMCh7npQub00ZyIC87Zg0ojEE4Y'; // Paste your Google Spreadsheet ID here
@@ -553,13 +553,13 @@ function doGet() {
 // entry card and the importers (which only ever log time for the viewer).
 // Looks at the newest FREQ_MAX_ENTRIES entries from the last FREQ_DAYS days;
 // ranks by entry count, ties by most recent use. Cached 10 min per user.
-const FREQ_DAYS = 15, FREQ_MAX_ENTRIES = 100, FREQ_TOP = 5;
+const FREQ_DAYS = 15, FREQ_MAX_ENTRIES = 100, FREQ_TOP = 10;
 
 function getFrequentTickets() {
   const viewer = resolveViewer_();
   if (!viewer.matchedMemberId) return [];
   const cache = CacheService.getUserCache();
-  const key = 'freqTickets:' + viewer.matchedMemberId;
+  const key = 'freqTickets' + FREQ_TOP + ':' + viewer.matchedMemberId; // size in the key: no stale shorter lists after a change
   const hit = cache.get(key);
   if (hit) { try { return JSON.parse(hit); } catch (e) { /* rebuild */ } }
 

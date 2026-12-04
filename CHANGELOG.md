@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.29.1] — 2026-12-04
+
+### Changed
+- **Frequent tickets: 10 instead of 5.** The dropdown is taller (up to 360px) so all 10 fit without scrolling on most screens. The server cache key now includes the list size, so a cached 5-item list isn't served after upgrading.
+
+### Upgrade note
+- Both files changed: replace Code.gs **and** Index.html, deploy a new version, hard-refresh. The corner tag should read v1.29.1.
+
 ## [1.29.0] — 2026-12-04
 
 ### Added
