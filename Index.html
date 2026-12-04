@@ -1123,6 +1123,10 @@
   .csv-ticket-opt:hover { background: var(--surface2); }
   .csv-ticket-opt.loading, .csv-ticket-opt.empty { color: var(--muted); cursor: default; font-style: italic; }
   .csv-ticket-opt.loading:hover, .csv-ticket-opt.empty:hover { background: transparent; }
+  .csv-ticket-head {
+    padding: 4px 8px 6px; margin-bottom: 2px; border-bottom: 1px solid var(--border);
+    font-size: 10.5px; color: var(--muted); font-family: 'DM Mono', monospace; list-style: none;
+  }
   .csv-ticket-refresh {
     display: flex; align-items: center; justify-content: space-between;
     padding: 4px 8px 6px; margin-bottom: 2px; border-bottom: 1px solid var(--border);
@@ -1318,6 +1322,8 @@ const state = {
   tagRules:      null,             // [{ keyword, tag }] in sheet order
   eventRules:    null,             // [{ keyword, ticket, tag, billable }] in sheet order
   ticketTagMemory: null,           // { "CTK-1234": "tagname" } remembered on import
+  frequentTickets: null,           // v1.29.0: [{id,name,count,lastMs}] from getFrequentTickets
+  frequentAt:    0,
   ticketCache:   {},               // { "CTK-1234": { found, taskName } } preview resolves
   importLocked:  false,            // true while an import is in flight (locks the modal)
 };
@@ -2215,12 +2221,13 @@ function wireNewEntryCard() {
 
   const inp = document.getElementById('nfTicket'), dd = document.getElementById('nfTicketDD');
   let resolveT = null, searchT = null;
+  inp.addEventListener('focus', () => showFrequentTickets(inp, dd, null));   // v1.29.0
   inp.addEventListener('input', () => {
     const raw = inp.value.trim(), upper = raw.toUpperCase();
     nf.ticket = upper; nf.taskName = ''; nf.error = '';
     if (resolveT) clearTimeout(resolveT);
     if (searchT) clearTimeout(searchT);
-    if (!upper) { nf.resolve = 'empty'; closeTicketDD(dd); updateNewEntryCard(); return; }
+    if (!upper) { nf.resolve = 'empty'; closeTicketDD(dd); updateNewEntryCard(); showFrequentTickets(inp, dd, null); return; }
     if (/^[A-Z]+-\d+$/.test(upper)) {
       nf.resolve = 'pending'; closeTicketDD(dd); updateNewEntryCard();
       resolveT = setTimeout(() => nfResolveTicket(upper), 500);
@@ -3889,6 +3896,7 @@ function wireImportPreview() {
 
     const applyResolve = (tk, res) => { state.ticketCache[tk] = res; applyTicketResolution(tk, res); };
 
+    inp.addEventListener('focus', () => showFrequentTickets(inp, dd, i));   // v1.29.0
     inp.addEventListener('input', () => {
       const it = state.csv.items[i];
       const raw = inp.value.trim();
@@ -3921,7 +3929,7 @@ function wireImportPreview() {
       }
 
       // Mirror the extension: only live-search on 4+ chars that aren't a CTK- pattern.
-      if (raw.length < 4 || upper.startsWith('CTK-')) { closeTicketDD(dd); return; }
+      if (raw.length < 4 || upper.startsWith('CTK-')) { closeTicketDD(dd); if (!raw) showFrequentTickets(inp, dd, i); return; }
 
       showTicketDDLoading(dd);
       searchT = setTimeout(() => {
@@ -4092,6 +4100,33 @@ function renderTicketDD(dd, i, tasks, fromCache) {
     </li>`).join('');
   positionTicketDD(dd);
   dd.classList.add('open');
+}
+
+// ── Frequent tickets (v1.29.0) ────────────────────────────────
+// Focusing an EMPTY ticket field (New entry card, day/week importer rows)
+// opens the viewer's top 5 tickets from their last 15 days. Picking one goes
+// through the normal select + resolve path; typing closes the list.
+function loadFrequentTickets(done) {
+  if (state.frequentTickets && Date.now() - state.frequentAt < 10 * 60000) { done(state.frequentTickets); return; }
+  google.script.run
+    .withSuccessHandler(list => { state.frequentTickets = Array.isArray(list) ? list : []; state.frequentAt = Date.now(); done(state.frequentTickets); })
+    .withFailureHandler(() => done([]))
+    .getFrequentTickets();
+}
+
+// i = importer row index, or null for the New entry card.
+function showFrequentTickets(inp, dd, i) {
+  if (!inp || !dd || inp.value.trim()) return;
+  loadFrequentTickets(list => {
+    // Still focused and still empty? (the user may have moved on or typed)
+    if (!list.length || inp.value.trim() || document.activeElement !== inp) return;
+    const attr = t => i === null ? `data-nfid="${esc(t.id)}"` : `data-id="${esc(t.id)}" data-i="${i}"`;
+    dd.innerHTML = '<li class="csv-ticket-head">Your frequent tickets · last 15 days</li>' +
+      list.map(t => `<li class="csv-ticket-opt" ${attr(t)}>
+        <span class="csv-ticket-opt-id">${esc(t.id)}</span><span class="csv-ticket-opt-name">${esc(t.name)}</span></li>`).join('');
+    positionTicketDD(dd);
+    dd.classList.add('open');
+  });
 }
 
 // Delegated click on a search result → set the ticket and resolve it.
@@ -4911,7 +4946,7 @@ function setSettingsLocked(on, text) {
 
 // ── Version tag (v1.28.1) ─────────────────────────────────────
 // Keep in sync with APP_VERSION in Code.gs and the CHANGELOG.
-var UI_VERSION = '1.28.1';
+var UI_VERSION = '1.29.0';
 function renderAppVersion(serverVersion) {
   const el = document.getElementById('appVersion');
   if (!el) return;

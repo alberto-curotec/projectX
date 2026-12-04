@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.29.0] — 2026-12-04
+
+### Added
+- **Frequent-ticket suggestions.** Focusing an **empty** ticket field opens a dropdown of your 5 most-used tickets, headed "Your frequent tickets · last 15 days". It appears in the New entry card and in the day and week importer rows.
+  - **Ranking:** your newest 100 time entries from the last 15 days, counted per ticket, with ties going to the most recently used. Any ticket can appear, PTO included.
+  - **Whose entries:** always the signed-in viewer's own, even when an admin is viewing someone else's week, because both places only ever log time for you.
+  - **Picking one** fills the field and runs the normal resolve, so the task name, tag suggestion and Create/import checks work as usual. Typing closes the list, and the existing search takes over; clearing the field reopens it. A prefilled importer row doesn't open it.
+  - **Server:** new `getFrequentTickets()`, cached for 10 minutes per user (also cached in the page). If it fails or there are no recent entries, nothing opens.
+
+### Upgrade note
+- Both files changed: replace Code.gs **and** Index.html, deploy a new version, and hard-refresh. The corner tag should read v1.29.0 in grey.
+
 ## [1.28.1] — 2026-12-04
 
 ### Added

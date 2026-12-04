@@ -1,10 +1,10 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.28.1
+// Version: 1.29.0
 // ============================================================
 
 // Keep in sync with the header above, UI_VERSION in Index.html and the CHANGELOG.
-const APP_VERSION = '1.28.1';
+const APP_VERSION = '1.29.0';
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
 const SPREADSHEET_ID = '1xFMDMGj5g7RCEKKvkMCh7npQub00ZyIC87Zg0ojEE4Y'; // Paste your Google Spreadsheet ID here
@@ -546,6 +546,48 @@ function doGet() {
     .createHtmlOutputFromFile('Index')
     .setTitle('ClickUp — Time by Developer')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// ── Frequent tickets (v1.29.0) ────────────────────────────────
+// The signed-in viewer's most-used tickets, for the ticket fields of the New
+// entry card and the importers (which only ever log time for the viewer).
+// Looks at the newest FREQ_MAX_ENTRIES entries from the last FREQ_DAYS days;
+// ranks by entry count, ties by most recent use. Cached 10 min per user.
+const FREQ_DAYS = 15, FREQ_MAX_ENTRIES = 100, FREQ_TOP = 5;
+
+function getFrequentTickets() {
+  const viewer = resolveViewer_();
+  if (!viewer.matchedMemberId) return [];
+  const cache = CacheService.getUserCache();
+  const key = 'freqTickets:' + viewer.matchedMemberId;
+  const hit = cache.get(key);
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* rebuild */ } }
+
+  const cfg = getConfig();
+  const now = Date.now();
+  const path = `/team/${cfg.TEAM_ID}/time_entries?start_date=${now - FREQ_DAYS * 86400000}&end_date=${now}&assignee=${viewer.matchedMemberId}`;
+  const entries = (clickupGet(path).data || []).map(formatEntry);
+  const top = rankFrequentTickets_(entries, FREQ_MAX_ENTRIES, FREQ_TOP);
+  cache.put(key, JSON.stringify(top), 600);
+  return top;
+}
+
+// Pure: entries (formatEntry shape) → [{id, name, count, lastMs}] top N.
+function rankFrequentTickets_(entries, maxEntries, topN) {
+  const recent = (entries || [])
+    .filter(function(e) { return e.customId; })
+    .sort(function(a, b) { return Number(b.start) - Number(a.start); })
+    .slice(0, maxEntries);
+  const byId = {};
+  recent.forEach(function(e) {
+    const id = String(e.customId).toUpperCase();
+    const t = byId[id] || (byId[id] = { id: id, name: e.taskName || '', count: 0, lastMs: 0 });
+    t.count++;
+    if (Number(e.start) > t.lastMs) { t.lastMs = Number(e.start); t.name = e.taskName || t.name; }
+  });
+  return Object.keys(byId).map(function(k) { return byId[k]; })
+    .sort(function(a, b) { return (b.count - a.count) || (b.lastMs - a.lastMs); })
+    .slice(0, topN);
 }
 
 // v1.28.1: lets the page check that Code.gs and Index.html were deployed together.

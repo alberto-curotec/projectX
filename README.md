@@ -242,7 +242,7 @@ The day panel's time editor (above) is the one place where you can still save an
 In edit mode on **your own week**, drag on empty space in a day column to select a time range (quarter-hour snap, 15 minutes minimum, within the day). A plain click still opens the day. When you release, a **New entry** card opens at the top of that day's panel with the range filled in. Fill in:
 
 - **Time:** start and end, still editable.
-- **Ticket:** type a ticket ID (e.g. CTK-1234) or at least 4 letters to search, and the task name shows once it resolves.
+- **Ticket:** focus the empty field to pick from your 5 most-used tickets of the last 15 days, or type a ticket ID (e.g. CTK-1234) or at least 4 letters to search. The task name shows once it resolves. The importer rows offer the same list when their ticket field is empty.
 - **Description:** required.
 - **Tag:** only tags from the import whitelist. It's suggested from your TagRules and from the tag last used on that ticket, until you pick one yourself.
 - **Billable:** on by default.
