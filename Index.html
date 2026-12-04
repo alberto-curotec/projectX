@@ -1522,6 +1522,9 @@ function selectDeveloper(userId) {
   state.weekStartMs  = mondayOfWeek(new Date()).getTime();
   showTimeScreen();
   loadDeveloperWeek();
+  // v1.29.2: warm the frequent-tickets list in the background, only on your own
+  // week (the only place you can create or import time).
+  if (viewingOwnTimesheet()) loadFrequentTickets(() => {});
 }
 
 function loadDeveloperWeek() {
@@ -4106,22 +4109,41 @@ function renderTicketDD(dd, i, tasks, fromCache) {
 // Focusing an EMPTY ticket field (New entry card, day/week importer rows)
 // opens the viewer's top 10 tickets from their last 15 days. Picking one goes
 // through the normal select + resolve path; typing closes the list.
+// One request at a time: callers that arrive while it's in flight wait for it.
+function frequentTicketsReady() {
+  return !!state.frequentTickets && Date.now() - state.frequentAt < 10 * 60000;
+}
 function loadFrequentTickets(done) {
-  if (state.frequentTickets && Date.now() - state.frequentAt < 10 * 60000) { done(state.frequentTickets); return; }
+  if (frequentTicketsReady()) { done(state.frequentTickets); return; }
+  if (state.frequentWaiters) { state.frequentWaiters.push(done); return; }
+  state.frequentWaiters = [done];
+  const finish = list => {
+    const waiters = state.frequentWaiters || [];
+    state.frequentWaiters = null;
+    waiters.forEach(cb => cb(list));
+  };
   google.script.run
-    .withSuccessHandler(list => { state.frequentTickets = Array.isArray(list) ? list : []; state.frequentAt = Date.now(); done(state.frequentTickets); })
-    .withFailureHandler(() => done([]))
+    .withSuccessHandler(list => { state.frequentTickets = Array.isArray(list) ? list : []; state.frequentAt = Date.now(); finish(state.frequentTickets); })
+    .withFailureHandler(() => finish([]))
     .getFrequentTickets();
 }
 
 // i = importer row index, or null for the New entry card.
 function showFrequentTickets(inp, dd, i) {
   if (!inp || !dd || inp.value.trim()) return;
+  const head = '<li class="csv-ticket-head">Your frequent tickets · last 15 days</li>';
+  // v1.29.2: still loading (prefetch not back yet) → open now with a placeholder.
+  if (!frequentTicketsReady()) {
+    dd.innerHTML = head + '<li class="csv-ticket-opt loading">Loading your frequent tickets…</li>';
+    positionTicketDD(dd);
+    dd.classList.add('open');
+  }
   loadFrequentTickets(list => {
     // Still focused and still empty? (the user may have moved on or typed)
-    if (!list.length || inp.value.trim() || document.activeElement !== inp) return;
+    if (inp.value.trim() || document.activeElement !== inp) return;
+    if (!list.length) { if (dd.querySelector('.csv-ticket-opt.loading')) closeTicketDD(dd); return; }
     const attr = t => i === null ? `data-nfid="${esc(t.id)}"` : `data-id="${esc(t.id)}" data-i="${i}"`;
-    dd.innerHTML = '<li class="csv-ticket-head">Your frequent tickets · last 15 days</li>' +
+    dd.innerHTML = head +
       list.map(t => `<li class="csv-ticket-opt" ${attr(t)}>
         <span class="csv-ticket-opt-id">${esc(t.id)}</span><span class="csv-ticket-opt-name">${esc(t.name)}</span></li>`).join('');
     positionTicketDD(dd);
@@ -4947,7 +4969,7 @@ function setSettingsLocked(on, text) {
 
 // ── Version tag (v1.28.1) ─────────────────────────────────────
 // Keep in sync with APP_VERSION in Code.gs and the CHANGELOG.
-var UI_VERSION = '1.29.1';
+var UI_VERSION = '1.29.2';
 function renderAppVersion(serverVersion) {
   const el = document.getElementById('appVersion');
   if (!el) return;

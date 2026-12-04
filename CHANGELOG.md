@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.29.2] — 2026-12-04
+
+### Changed
+- **Frequent tickets load ahead of time.** Selecting yourself as the developer now fetches the list in the background, so it's usually ready before you click a ticket field. Selecting someone else doesn't, since you can only create or import time on your own week.
+- **No more silent wait.** If you click before the list arrives, the dropdown opens right away with "Loading your frequent tickets…" and fills in when ready. Only one request runs at a time, even if the prefetch and a click overlap. If the list comes back empty or the request fails, the dropdown closes.
+
 ## [1.29.1] — 2026-12-04
 
 ### Changed
