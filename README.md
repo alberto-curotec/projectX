@@ -61,7 +61,7 @@ In that spreadsheet, create a tab named **`Config`** with key/value rows:
 | `CLICKUP_API_TOKEN` | your ClickUp API token (ClickUp → Profile → Apps → API Token) |
 | `CLICKUP_TEAM_ID` | your ClickUp Workspace/Team ID |
 | `ADMIN_EMAILS` | comma-separated Google emails of admins, e.g. `you@curotec.com, boss@curotec.com` |
-| `TIMEZONE_OFFSET` | your workspace's UTC offset, e.g. `-03:00`. Defines "the day" for the daily totals and calendar, CSV import matching, and the import window. Defaults to `-03:00` if omitted. |
+| `TIMEZONE_OFFSET` | **No longer used (v2.1.0).** The app always runs on US Eastern time (America/New_York, daylight saving included). You can delete this row. |
 | `PTO_TICKET` | *(optional)* the ticket all PTO time is logged to, e.g. `CTK-1644`. Entries on it count as **PTO** in the week breakdown, whatever their billable flag. Defaults to `CTK-1644` if omitted. |
 | `BILLABLE_TARGET_ADMIN` | *(optional)* billable-rate target in %, for developers whose email is in `ADMIN_EMAILS`. Defaults to `60`. |
 | `BILLABLE_TARGET` | *(optional)* billable-rate target in %, for everyone else. Defaults to `80`. |
@@ -265,6 +265,16 @@ In edit mode on **your own week**, drag on empty space in a day column to select
 
 **Create** stays disabled, with the reason shown next to it, until the ticket resolves, there's a description, and the time doesn't overlap another entry. The selection opens the card even when it overlaps, so you can fix the time there. Entries are created through the same server path as the day import: always on your own timesheet (even for admins), and for non-admins only within the last 5 business days. After Create, the week reloads and the new entry is focused in the panel. The card is discarded when you cancel it, close the panel, open another day, turn off edit mode, or change week or developer.
 
+### Time zones
+
+Everything in the app is in **US Eastern time (ET)**, daylight saving included: the days, the daily and weekly totals, the calendar, every time shown, the 5-business-day import window, and how CSV rows are matched to days. A week runs Monday 00:00 to Sunday 24:00 ET. CSV times keep their own offset (e.g. `-03:00`), so imported entries land at the right moment.
+
+The calendar can show a **second time zone** to the left of the ET hours, as in Google Calendar:
+
+- **Auto (default):** your computer's zone. If your computer is on ET (or a zone with the same rules), no second column is shown.
+- **To change it,** click the zone labels in the calendar's top-left corner (e.g. "GMT-3 · ET"). Pick Auto, None, or a zone from the list (US, Latin America, Europe, Asia, UTC). Your choice is saved for you and follows you to other computers.
+- **Hovering a block** shows its time in both zones, e.g. "10:00 AM – 11:30 AM ET (12:00 PM – 1:30 PM GMT-3)".
+
 ### Week breakdown
 
 The summary card shows the week's **Billable**, **Non-billable** and **PTO** hours next to the Week Total, and the three always add up to it. PTO is any entry on the `PTO_TICKET` ticket (default `CTK-1644`), whatever its billable flag; the rest are split by their billable flag. Running timers aren't counted until they're stopped. Before them, **Billable rate** is Billable ÷ (Billable + Non-billable), with PTO left out, as a whole percentage. It's green at or above the developer's target and red below it: `BILLABLE_TARGET_ADMIN` (default 60%) if the developer is an admin, `BILLABLE_TARGET` (default 80%) otherwise. The target follows the developer whose week it is, not the person viewing. A week with no billable or non-billable time shows "—".
@@ -276,7 +286,7 @@ The summary card shows the week's **Billable**, **Non-billable** and **PTO** hou
 
 ### Calendar view
 
-Under the summary card, the **calendar grid** shows each entry as a block placed at its actual time, sized to its duration. Each day header shows that day's total hours, colour-coded. The top bar, summary card and calendar header stay fixed while only the hours scroll; the calendar fills the window up to 8am–6pm (never less than about 5 hours, below which the page scrolls). Use it to spot gaps, overlaps, and odd hours, and to compare against your real calendar. It opens at 8am, and you can scroll inside it for the rest of the day. Billable entries are dark blue, PTO entries are grey-striped (red-striped if a PTO entry is marked billable, to flag it), overlapping entries are outlined red, and hovering shows full details. Click a block to open that day's panel focused on just that entry (the search box shows the focused entry; its **×**, **Show all**, or Esc brings back the rest), or click a day header or empty space in a day column to open the whole day; hovering a day highlights its column and header. Times follow the configured `TIMEZONE_OFFSET`, so if your calendar app shows a different zone, compare accordingly.
+Under the summary card, the **calendar grid** shows each entry as a block placed at its actual time, sized to its duration. Each day header shows that day's total hours, colour-coded. The top bar, summary card and calendar header stay fixed while only the hours scroll; the calendar fills the window up to 8 AM–5 PM ET (never less than about 5 hours, below which the page scrolls). Use it to spot gaps, overlaps, and odd hours, and to compare against your real calendar. It opens at 8 AM ET, and you can scroll inside it for the rest of the day. Billable entries are solid blue, non-billable grey, PTO entries gold-striped (red-striped if a PTO entry is marked billable, to flag it), overlapping entries are outlined red, and hovering shows full details. Click a block to open that day's panel focused on just that entry (the search box shows the focused entry; its **×**, **Show all**, or Esc brings back the rest), or click a day header or empty space in a day column to open the whole day; hovering a day highlights its column and header.
 
 ### Importing a whole week
 

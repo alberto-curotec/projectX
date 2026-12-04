@@ -1,10 +1,10 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 2.0.0
+// Version: 2.1.0
 // ============================================================
 
 // Keep in sync with the header above, UI_VERSION in Index.html and the CHANGELOG.
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
 const SPREADSHEET_ID = '1xFMDMGj5g7RCEKKvkMCh7npQub00ZyIC87Zg0ojEE4Y'; // Paste your Google Spreadsheet ID here
@@ -36,9 +36,8 @@ function getConfig() {
     .map(function(e) { return String(e).trim().toLowerCase(); })
     .filter(Boolean);
 
-  // TIMEZONE_OFFSET: e.g. "-03:00". Defines "the day" for the heatmap,
-  // CSV row→day matching, and the import guardrail — so all day math is
-  // consistent regardless of the Apps Script server's timezone.
+  // TIMEZONE_OFFSET: no longer used (v2.1.0 — the app runs on US Eastern,
+  // APP_TIMEZONE). Still read so an old Config sheet doesn't break anything.
   const tzOffset = String(cfg['TIMEZONE_OFFSET'] || '-03:00').trim();
 
   // PTO_TICKET (v1.24.0): the ticket all PTO time is logged to. Optional;
@@ -72,25 +71,35 @@ function getConfig() {
   return _config;
 }
 
-// ── Timezone / day helpers (configured offset, not server time) ──
+// ── Timezone / day helpers (v2.1.0: US Eastern, DST included) ──
 //
-// TIMEZONE_OFFSET (e.g. "-03:00") is parsed to a minute offset from UTC.
-// offsetMillis_ shifts a UTC instant so that a plain UTC getters read the
-// wall-clock time in the configured zone. Used for day-bucketing and the
-// YYYY-MM-DD day string that anchors CSV import.
+// The whole app runs on America/New_York: "the day" for totals, the calendar,
+// CSV row→day matching and the import window. The TIMEZONE_OFFSET Config row
+// is no longer used. The offset at a given instant comes from Apps Script's
+// own time-zone rules, so daylight saving is handled.
 
-function tzOffsetMinutes_() {
-  const raw = getConfig().TIMEZONE_OFFSET; // "-03:00" | "+05:30" | "Z"
-  if (!raw || raw === 'Z') return 0;
-  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(raw);
+const APP_TIMEZONE = 'America/New_York';
+
+// Minutes to add to UTC to get ET wall time at that instant (-300 / -240).
+function tzOffsetMinutesAt_(ms) {
+  const z = Utilities.formatDate(new Date(Number(ms)), APP_TIMEZONE, 'Z'); // "-0500"
+  const m = /^([+-])(\d{2})(\d{2})$/.exec(z);
   if (!m) return 0;
-  const sign = m[1] === '-' ? -1 : 1;
-  return sign * (Number(m[2]) * 60 + Number(m[3]));
+  return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
 }
 
-// A UTC instant (ms) shifted so getUTC* getters return configured-zone wall time.
+// A UTC instant (ms) shifted so getUTC* getters return ET wall time.
 function shiftedDate_(ms) {
-  return new Date(Number(ms) + tzOffsetMinutes_() * 60 * 1000);
+  return new Date(Number(ms) + tzOffsetMinutesAt_(ms) * 60 * 1000);
+}
+
+// ET midnight (UTC ms) of the day containing ms.
+function zoneDayStartMs_(ms) {
+  const DAY = 86400000;
+  const z = shiftedDate_(ms).getTime();
+  const midWall = z - (((z % DAY) + DAY) % DAY);
+  const guess = midWall - tzOffsetMinutesAt_(ms) * 60000;
+  return midWall - tzOffsetMinutesAt_(guess) * 60000;
 }
 
 // Day-of-week key in the configured zone.
@@ -193,8 +202,9 @@ function getViewerContext() {
   return {
     isAdmin:         viewer.isAdmin,
     matchedMemberId: viewer.matchedMemberId, // null for admins
-    tzOffset:        getConfig().TIMEZONE_OFFSET,
-    themePref:       getThemePref(),           // v2.0.0: 'light' | 'dark' | '' (follow the computer)
+    timeZone:        APP_TIMEZONE,              // v2.1.0 (replaces tzOffset)
+    themePref:       getThemePref(),
+    secondZonePref:  getSecondZonePref(),      // v2.1.0: '' (auto) | 'none' | zone name           // v2.0.0: 'light' | 'dark' | '' (follow the computer)
   };
 }
 
@@ -206,6 +216,25 @@ function getThemePref() {
   if (!email) return '';
   const v = PropertiesService.getScriptProperties().getProperty('theme:' + email);
   return (v === 'light' || v === 'dark') ? v : '';
+}
+
+// ── Second time zone — per person (v2.1.0) ────────────────────
+// '' = Auto (the viewer's computer zone), 'none', or an IANA zone name.
+function getSecondZonePref() {
+  const email = viewerEmail_();
+  if (!email) return '';
+  return PropertiesService.getScriptProperties().getProperty('tz2:' + email) || '';
+}
+
+function setSecondZonePref(pref) {
+  const email = viewerEmail_();
+  if (!email) throw new Error('Saving the time zone needs a signed-in Google account.');
+  pref = String(pref || '').trim();
+  if (pref && pref !== 'none' && !/^[A-Za-z]+(?:\/[A-Za-z0-9_+\-]+){0,2}$/.test(pref) ) throw new Error('Unknown time zone: ' + pref);
+  const props = PropertiesService.getScriptProperties();
+  if (pref) props.setProperty('tz2:' + email, pref);
+  else props.deleteProperty('tz2:' + email);   // back to Auto
+  return getSecondZonePref();
 }
 
 function setThemePref(theme) {
@@ -794,8 +823,11 @@ function getDeveloperWeekData(userId, weekStartMs) {
     userId = viewer.matchedMemberId;
   }
 
-  const weekStart = new Date(weekStartMs);
-  const weekEnd   = new Date(weekStartMs + 7 * 24 * 60 * 60 * 1000 - 1);
+  // v2.1.0: the week is Monday 00:00 → next Monday 00:00 in ET (a DST week is
+  // an hour shorter or longer), whatever the browser sent.
+  const startMs   = zoneDayStartMs_(Number(weekStartMs) + 12 * 3600000);
+  const weekStart = new Date(startMs);
+  const weekEnd   = new Date(zoneDayStartMs_(startMs + 7 * 86400000 + 12 * 3600000) - 1);
   const path    = `/team/${cfg.TEAM_ID}/time_entries?start_date=${weekStart.getTime()}&end_date=${weekEnd.getTime()}&assignee=${userId}`;
   const data    = clickupGet(path);
   const entries = (data.data || []).map(formatEntry);

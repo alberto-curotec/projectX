@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.0] — 2026-12-04
+
+### Added
+- **Second time zone in the calendar.** A column of hour labels left of the ET hours, as in Google Calendar; the corner reads e.g. "GMT-3 · ET".
+  - **Auto by default:** the computer's own zone, and nothing extra when that zone follows ET's rules (e.g. Toronto).
+  - **Picker:** click the corner labels for Auto, None, or a list of zones (US, Latin America, Europe, Asia, UTC). Half-hour zones label in half hours.
+  - **Saved per person,** keyed by email (`tz2:<email>`) and cached in the browser. It comes back with the viewer context, so it follows people across computers.
+  - **Tooltips:** hovering a block shows both zones.
+- New server functions: `getSecondZonePref()` / `setSecondZonePref(pref)`.
+
+### Changed
+- **The app's main time zone is now US Eastern** (America/New_York, daylight saving included), for everyone, replacing the fixed `TIMEZONE_OFFSET`. It applies to:
+  - days, and daily and weekly totals
+  - calendar placement and every time shown (calendar, day panel, time editor, New entry card, importers)
+  - the 5-business-day import window and CSV row→day matching
+  - week boundaries: Monday 00:00 → next Monday 00:00 ET, normalised on the server whatever the browser sends
+- **Daylight saving.** Calendar blocks are placed by ET clock time, so the 23- and 25-hour days when the clocks change still line up. Drag maths, time inputs and "midnight" use the real day length.
+- **The calendar opens on 8 AM–5 PM ET** (it used to open on 8 AM–6 PM in the configured zone).
+- Week labels, day headers and the panel date are read in ET, no longer in the browser's own zone.
+
+### Removed
+- `TIMEZONE_OFFSET` is no longer used. It's still read harmlessly if present, and the viewer context returns `timeZone` in place of `tzOffset`.
+
+### Upgrade note
+- Both files changed: replace Code.gs **and** Index.html, deploy a new version, and hard-refresh. The corner tag should read v2.1.0.
+- **Day totals can shift for late-evening entries.** For example, an entry at 11:30 PM GMT-3 (9:30 PM ET) stays on the same day, but one at 1 AM GMT-3 now counts on the previous ET day.
+- You can delete the `TIMEZONE_OFFSET` row from the Config sheet.
+
 ## [2.0.0] — 2026-12-04
 
 A new major version for the redesign: the app looks and feels different everywhere. Nothing breaks — the Config sheet, server endpoints and stored data (favorites, tag memory, rules) carry over with no manual step. This release was briefly packaged as 1.31.0 and never deployed under that number.
