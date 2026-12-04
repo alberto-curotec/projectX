@@ -8,9 +8,9 @@ Built as a companion tool to [clickup-time-entries-sheet](https://github.com/you
 
 ## What it does
 
-**Weekly overview table**
-- One row per developer, columns Mon–Sun (the week total is in the summary card)
-- Color-coded cells: green (on target), yellow (light/slightly over), red (anomaly), gray (no hours on a workday)
+**Weekly overview**
+- Each day's hours are shown under the day name in the calendar header (the week total and breakdown are in the summary card)
+- Color-coded hours: green (on target), yellow (light/slightly over), red (anomaly), gray (no hours on a workday)
 - Targets: 8h/day, 40h/week
 - Week navigation (Prev / Next / This Week)
 - Toggle between **All developers** and **⭐ Favorites**
@@ -61,7 +61,10 @@ In that spreadsheet, create a tab named **`Config`** with key/value rows:
 | `CLICKUP_API_TOKEN` | your ClickUp API token (ClickUp → Profile → Apps → API Token) |
 | `CLICKUP_TEAM_ID` | your ClickUp Workspace/Team ID |
 | `ADMIN_EMAILS` | comma-separated Google emails of admins, e.g. `you@curotec.com, boss@curotec.com` |
-| `TIMEZONE_OFFSET` | your workspace's UTC offset, e.g. `-03:00`. Defines "the day" for the heatmap, CSV import matching, and the import window. Defaults to `-03:00` if omitted. |
+| `TIMEZONE_OFFSET` | your workspace's UTC offset, e.g. `-03:00`. Defines "the day" for the daily totals and calendar, CSV import matching, and the import window. Defaults to `-03:00` if omitted. |
+| `PTO_TICKET` | *(optional)* the ticket all PTO time is logged to, e.g. `CTK-1644`. Entries on it count as **PTO** in the week breakdown, whatever their billable flag. Defaults to `CTK-1644` if omitted. |
+| `BILLABLE_TARGET_ADMIN` | *(optional)* billable-rate target in %, for developers whose email is in `ADMIN_EMAILS`. Defaults to `60`. |
+| `BILLABLE_TARGET` | *(optional)* billable-rate target in %, for everyone else. Defaults to `80`. |
 
 Then create a second tab named **`Tags`** — the whitelist of tag names allowed on CSV import:
 
@@ -222,9 +225,13 @@ Always include the timezone offset in your timestamps so entries land on the rig
 
 In the day panel, **double-click an entry's time** to edit its start and end. The duration updates as you type; **✓** (or Enter) saves and **✕** (or Esc) cancels. Times must stay on the same day with the end after the start. If the new time overlaps another entry you'll get a warning, and clicking ✓ again saves anyway. Save or discard any unsaved description/tag edits in the panel first, since saving a time reloads the week. Running timers can't be edited.
 
-### Resizing entries in the calendar
+### Moving and resizing entries in the calendar
 
-Click the **✎** button in the calendar's top-left corner to turn on edit mode, then drag a block's **bottom edge** to change its end time. It snaps to quarter-hours. The new time is staged with **✓** / **✕** (or Enter / Esc), and nothing is saved until you confirm. Overlaps ask for a second ✓, and unsaved edits in the day panel must be saved or discarded first. Running timers and entries crossing midnight can't be resized. Edit mode turns off when you change week or developer.
+Click the **✎** button in the calendar's top-left corner to turn on edit mode. Then drag a block's **bottom edge** to change its end time, or drag the **block itself** to move it within its day (same duration). Both snap to quarter-hours; a plain click still opens the entry. A move that would overlap another entry is refused (the block turns red while you drag), while a resize warns first. The new time is staged with **✓** / **✕** (or Enter / Esc), and nothing is saved until you confirm. Overlaps ask for a second ✓, and unsaved edits in the day panel must be saved or discarded first. Running timers and entries crossing midnight can't be resized. Edit mode turns off when you change week or developer.
+
+### Week breakdown
+
+The summary card shows the week's **Billable**, **Non-billable** and **PTO** hours next to the Week Total, and the three always add up to it. PTO is any entry on the `PTO_TICKET` ticket (default `CTK-1644`), whatever its billable flag; the rest are split by their billable flag. Running timers aren't counted until they're stopped. Before them, **Billable rate** is Billable ÷ (Billable + Non-billable), with PTO left out, as a whole percentage. It's green at or above the developer's target and red below it: `BILLABLE_TARGET_ADMIN` (default 60%) if the developer is an admin, `BILLABLE_TARGET` (default 80%) otherwise. The target follows the developer whose week it is, not the person viewing. A week with no billable or non-billable time shows "—".
 
 ### Searching
 
@@ -233,11 +240,11 @@ Click the **✎** button in the calendar's top-left corner to turn on edit mode,
 
 ### Calendar view
 
-Under the weekly heatmap, a read-only **calendar grid** shows each entry as a block placed at its actual time, sized to its duration. Use it to spot gaps, overlaps, and odd hours, and to compare against your real calendar. It opens on 8am–6pm, and you can scroll inside it for the rest of the day. Billable entries are dark blue, overlapping entries are outlined red, and hovering shows full details. Click a block to open that day's panel focused on just that entry (the search box shows the focused entry; its **×**, **Show all**, or Esc brings back the rest), or click a day header or empty space in a day column to open the whole day; hovering a day highlights its column and the matching heatmap cell. Times follow the configured `TIMEZONE_OFFSET`, so if your calendar app shows a different zone, compare accordingly.
+Under the summary card, the **calendar grid** shows each entry as a block placed at its actual time, sized to its duration. Each day header shows that day's total hours, colour-coded. The top bar, summary card and calendar header stay fixed while only the hours scroll; the calendar fills the window up to 8am–6pm (never less than about 5 hours, below which the page scrolls). Use it to spot gaps, overlaps, and odd hours, and to compare against your real calendar. It opens at 8am, and you can scroll inside it for the rest of the day. Billable entries are dark blue, PTO entries are grey-striped (red-striped if a PTO entry is marked billable, to flag it), overlapping entries are outlined red, and hovering shows full details. Click a block to open that day's panel focused on just that entry (the search box shows the focused entry; its **×**, **Show all**, or Esc brings back the rest), or click a day header or empty space in a day column to open the whole day; hovering a day highlights its column and header. Times follow the configured `TIMEZONE_OFFSET`, so if your calendar app shows a different zone, compare accordingly.
 
 ### Importing a whole week
 
-Instead of importing one day at a time, you can import an **entire week** in one pass. On your own week view, click **⬆ Import week** next to the Week Total. It works just like the day import — same CSV format, same preview, same per-row blocking — with these differences:
+Instead of importing one day at a time, you can import an **entire week** in one pass. On your own week view, click **⬆ Import week** in the top bar, left of Settings. It works just like the day import — same CSV format, same preview, same per-row blocking — with these differences:
 
 - **When the button appears:** you're viewing your **own** week, and the displayed week is the **current week or the previous week**. Anything older or in the future hides the button. This applies to everyone, **including admins** — the week import is a personal convenience for reconciling a recent week, not a bulk tool, so it's held to the two-week bound for all users.
 - The preview shows **every row in the displayed week**, **grouped by day** under a collapsible day header (click a day to fold it away; all days start expanded). A collapsed day's rows stay selected and still count. Rows are matched to the week you're viewing; rows outside it are ignored.

@@ -7,6 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.27.0] — 2026-12-01
+
+### Changed
+- **Daily hours moved into the calendar header; the heatmap table is gone.** Each calendar day header now shows the day name with that day's hours chip underneath, with the same colours and 2 decimals as before and "—" for empty weekend days. Clicking the header or its chip opens that day's panel, and the hover and selected-day highlights work as before.
+- **Fixed layout: only the calendar's hours scroll.**
+  - **What stays put:** the top bar, the summary card and the calendar header (day names and hours) no longer move.
+  - **Calendar height:** the calendar fills the rest of the window, capped at 8am–6pm (10 hours), with spare space left below on tall screens. It never drops below about 5 hours, and on windows too short for that the page scrolls instead.
+  - **Scroll position:** it still opens at 8am and keeps its scroll position across re-renders.
+
+### Removed
+- **The heatmap table** (`#mainTable`) and its column-alignment code from 1.21.0 (`syncHeatmapToCalendar` and the lead/trail spacer cells). Since the hours now live in the calendar header, there's nothing left to align.
+
+## [1.26.0] — 2026-12-01
+
+### Added
+- **Move time entries in the calendar.** In ✎ edit-times mode, drag a block's **body** to move it within its day, keeping its duration. The bottom edge still resizes.
+  - **Snapping and limits:** the new start snaps to the clock's quarter-hours (:00 / :15 / :30 / :45), and the block can't leave its day (start ≥ 00:00, end ≤ midnight).
+  - **Clicks stay clicks:** a drag only starts after the pointer moves a few pixels, so clicking a block in edit mode still opens it in the day panel. The click that ends a drag doesn't.
+  - **Stage, then confirm,** like resize: the block sits at its new position with the new time range and ✓ / ✕ (or Enter / Esc). Nothing is sent until ✓, and dropping back on the original time stages nothing.
+  - **Collisions are blocked:** while dragging, a position that would overlap another entry outlines the block in red and the label shows ⛔. Dropping there is refused with a message naming the entry, and the block returns. The check runs again on ✓ in case the week changed since the drop. Running timers count as running until now.
+  - **Same guards as resize:** blocked while the day panel has unsaved edits; running timers and entries split across midnight can't be moved; a ClickUp error keeps the staged move with its controls enabled.
+  - Saves start and end together through the existing `updateTimeEntryTimes` endpoint, which already requires the entry to stay on its day.
+
+### Notes
+- Resizing (and the day-panel time editor) still **warn** on an overlap and allow saving on a second ✓; only moves block it.
+- Moving changes the entry's **start** time. The first live check of start-time changes was the panel editor in 1.22.0; check one moved entry in ClickUp.
+
+## [1.25.1] — 2026-12-01
+
+### Changed
+- **Billable rate moved to the front of the summary card's figures.** The order is now Billable rate, Billable, Non-billable, PTO, then Week Total.
+- **The ⬆ Import week button moved to the top bar,** left of Settings, keeping its blue style. It shows in the same cases as before: your own week, current or previous week only. It now stays in a fixed spot instead of shifting with the summary card. The visibility check also requires the week view, so the button never appears on the developer list.
+
+## [1.25.0] — 2026-12-01
+
+### Added
+- **Billable rate in the summary card,** after PTO. It's Billable ÷ (Billable + Non-billable) as a whole percentage, with PTO left out, so time off doesn't lower the rate.
+  - **Colour:** green when the rate is at or above the developer's target, red below it. The comparison uses the rounded figure, so the colour always agrees with the number shown.
+  - **No data:** "—" with no colour when the week has no billable or non-billable time (e.g. all PTO).
+- **Per-developer target.** It follows the developer whose week it is, not the viewer: `BILLABLE_TARGET_ADMIN` if their email is in `ADMIN_EMAILS`, otherwise `BILLABLE_TARGET`. `getDeveloperWeekData` returns `billableTarget` and `memberIsAdmin`, using the member list already loaded for access control (no extra ClickUp call).
+- **New optional Config keys `BILLABLE_TARGET_ADMIN` (default 60) and `BILLABLE_TARGET` (default 80).** A trailing % is accepted; anything that isn't a number from 0 to 100 falls back to the default.
+
+### Upgrade note
+- No action needed for 60% / 80%. To change either target, add the key to the Config sheet.
+
+## [1.24.1] — 2026-12-01
+
+### Added
+- **PTO blocks have their own look in the calendar.** Entries on the PTO ticket (`PTO_TICKET`, default `CTK-1644`) are drawn with **grey diagonal stripes** instead of the billable/non-billable colours. A PTO entry marked **billable** is drawn with **red stripes and a red border** to flag the discrepancy, and its tooltip says "⚠ PTO marked billable". A billable PTO block that also overlaps another entry keeps the red overlap outline too. The summary card's PTO figure is unchanged (grey).
+
+## [1.24.0] — 2026-12-01
+
+### Added
+- **Week breakdown in the summary card:** **Billable**, **Non-billable** and **PTO** hours for the displayed week, shown next to the Week Total with 2 decimals. The three always add up to the Week Total.
+  - PTO is any entry on the PTO ticket, whatever its billable flag. The other entries are split by their billable flag.
+  - The breakdown is calculated server-side in `getDeveloperWeekData` (new `metrics` and `ptoTicket` fields), in the same pass as the day totals, so the figures can't drift from them.
+- **New optional Config key `PTO_TICKET`:** the ticket all PTO time is logged to, matched case-insensitively. It defaults to `CTK-1644` when the key is absent, so nothing needs adding to the sheet for the current setup.
+
+### Fixed
+- **Running timers no longer reduce the totals.** ClickUp reports a running timer with a negative duration, which was being added into its day cell and the Week Total. Running timers are now skipped when totals are calculated. They still appear in the calendar and the day panel as before.
+
+### Upgrade note
+- No action needed if PTO is logged to `CTK-1644`. If it's logged elsewhere, add a `PTO_TICKET` row to the Config sheet.
+
+## [1.23.2] — 2026-11-17
+
+### Fixed
+- **Description box collapsed to zero height in the day panel.** Clicking one calendar block and then another (and, separately, clearing a text search after a Refresh, time save or import) revealed entries whose Description box had shrunk to nothing. The panel sized each Description box to its text *after* applying the current filter, and a hidden box measures 0 high, so any row hidden at that moment was stored at `height: 0px`. Boxes are now sized before the filter is applied, and as a safety net a box is re-sized whenever its row is revealed (or if it was ever left at 0 height). Introduced with the day-panel filtering in 1.21.0 / 1.22.1.
+
 ## [1.23.1] — 2026-11-06
 
 ### Changed

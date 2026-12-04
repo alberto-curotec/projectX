@@ -308,7 +308,12 @@
     flex: 1;
     overflow: auto;
     padding: 24px;
+    /* v1.27.0: column layout. The summary card stays put and the calendar
+       fills the rest, so only the calendar's hours scroll. The page itself
+       only scrolls when the window is too short for the calendar's minimum. */
+    display: flex; flex-direction: column; min-height: 0;
   }
+  #devSummary { flex-shrink: 0; }
 
   /* Developer summary bar */
   .dev-summary {
@@ -338,9 +343,25 @@
   .dev-summary .name { font-size: 16px; font-weight: 600; }
   .dev-summary .star-btn { font-size: 18px; }
   .dev-summary .email { font-size: 12px; color: var(--muted); }
-  .dev-summary .week-total { margin-left: 14px; text-align: right; }
-  .dev-summary .btn-import-week { margin-left: auto; }
-  .dev-summary .btn-import-week.hidden { display: none; }
+  .dev-summary .week-total { margin-left: 18px; text-align: right; }
+  /* v1.24.0: week breakdown (billable / non-billable / PTO) */
+  .dev-summary .wk-stats { margin-left: auto; display: flex; gap: 18px; align-items: center; }
+  .dev-summary .wk-stat { text-align: right; padding-left: 18px; border-left: 1px solid var(--border); }
+  .dev-summary .wk-stat:first-child { border-left: none; padding-left: 0; }
+  .dev-summary .wk-stat .label {
+    font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .dev-summary .wk-stat .value { font-family: 'DM Mono', monospace; font-size: 15px; font-weight: 500; }
+  .dev-summary .wk-bill .value    { color: var(--accent); }
+  .dev-summary .wk-nonbill .value { color: var(--text); }
+  .dev-summary .wk-pto .value     { color: var(--muted); }
+  .dev-summary .wk-rate .value          { color: var(--muted); }
+  .dev-summary .wk-rate.rate-ok .value  { color: var(--green); }
+  .dev-summary .wk-rate.rate-low .value { color: var(--red); }
+  /* v1.25.1: Import week lives in the header, left of Settings */
+  .header-right .btn-import-week { font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500;
+    letter-spacing: 0; padding: 6px 14px; border-radius: var(--radius); }
   .dev-summary .week-total .label {
     font-family: 'DM Mono', monospace;
     font-size: 10px;
@@ -354,34 +375,38 @@
     font-weight: 500;
   }
 
-  /* Weekly table */
-  .table-wrap { min-width: 600px; }
   /* ── Calendar view (v1.20.0) ─────────────────────────────── */
-  #calWrap { margin-top: 24px; min-width: 600px; }
+  /* v1.27.0: the calendar fills the space under the summary card, capped at
+     CAL_VIEW_START..CAL_VIEW_END (10h) and never below 5h. 60px = CAL_PX_PER_HOUR. */
+  #calWrap { min-width: 600px; flex: 1 1 auto; display: flex; flex-direction: column; --cal-head-h: 62px;
+    /* explicit minimum: without it a flex item won't shrink below its content (10h) */
+    min-height: calc(var(--cal-head-h) + 5 * 60px + 2px); }
   .cal-scroll {
     position: relative; overflow-y: auto; overflow-x: hidden;
     border: 1px solid var(--border); border-radius: var(--radius);
     background: var(--surface);
+    flex: 1 1 auto;
+    min-height: calc(var(--cal-head-h) + 5 * 60px + 2px);
+    max-height: calc(var(--cal-head-h) + 10 * 60px + 2px);
   }
   .cal-head {
-    position: sticky; top: 0; z-index: 3; display: flex; height: 34px;
+    position: sticky; top: 0; z-index: 3; display: flex; height: var(--cal-head-h);
     background: var(--surface2); border-bottom: 1px solid var(--border);
   }
   .cal-corner { width: 56px; flex-shrink: 0; }
   .cal-dayhead {
-    flex: 1; display: flex; align-items: center; justify-content: center;
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
     font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .06em;
     text-transform: uppercase; color: var(--muted); border-left: 1px solid var(--border);
   }
+  /* v1.27.0: the day's hours chip sits under the day name (replaces the heatmap row) */
+  .cal-dayhead .hour-cell { padding: 3px 10px; text-transform: none; letter-spacing: normal; text-align: center; }
   .cal-dayhead.selected { color: var(--accent); }
   /* v1.21.1: clickable day columns + hover tint (lighter than the selected-day highlight) */
   .cal-dayhead, .cal-daycol { cursor: pointer; transition: background-color .12s; }
   .cal-dayhead.day-hover { background-color: rgba(79,142,247,.10); color: var(--text); }
   .cal-dayhead.selected.day-hover { color: var(--accent); }
   .cal-daycol.day-hover  { background-color: rgba(79,142,247,.05); }
-  #tableBody td.day-hover {
-    background: linear-gradient(rgba(79,142,247,.10), rgba(79,142,247,.10)), var(--surface);
-  }
   .cal-grid { display: flex; position: relative; }
   .cal-gutter { width: 56px; flex-shrink: 0; position: relative; }
   .cal-hour {
@@ -404,6 +429,15 @@
   .cal-block:hover { filter: brightness(1.25); z-index: 2; }
   .cal-block.bill-yes { background: #191970; border-color: #2c2ca8; }
   .cal-block.bill-no  { background: var(--surface2); border-color: var(--border); }
+  /* v1.24.1: PTO = grey diagonal stripes; billable PTO = red stripes (flags the discrepancy) */
+  .cal-block.pto {
+    background: repeating-linear-gradient(135deg, var(--surface2) 0 6px, #2b303e 6px 12px);
+    border-color: var(--border2);
+  }
+  .cal-block.pto-billable {
+    background: repeating-linear-gradient(135deg, rgba(239,68,68,.34) 0 6px, rgba(239,68,68,.14) 6px 12px);
+    border-color: var(--red);
+  }
   .cal-block.overlap  { border: 1.5px solid var(--red); }
   .cal-block.running  { border-style: dashed; }
   .cal-block-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -422,6 +456,10 @@
   }
   .cal-block:hover .cal-resize { border-bottom-color: var(--accent); }
   .cal-block.pending { z-index: 4; outline: 1.5px dashed var(--accent); outline-offset: 1px; }
+  /* v1.26.0: moving blocks */
+  .cal-editing .cal-block.movable { cursor: grab; user-select: none; }
+  .cal-block.moving { z-index: 6; cursor: grabbing; opacity: .9; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  .cal-block.move-blocked { outline: 2px solid var(--red); outline-offset: 1px; }
   .cal-pend {
     position: absolute; z-index: 5; display: flex; align-items: center; gap: 4px; white-space: nowrap;
     background: var(--surface); border: 1px solid var(--accent); border-radius: 5px; padding: 2px 4px;
@@ -441,8 +479,6 @@
 
   table { width: 100%; border-collapse: separate; border-spacing: 0; }
   /* v1.21.0: equal day columns; lead/trail spacers sized by JS to the calendar */
-  #mainTable { table-layout: fixed; }
-  #mainTable .hm-lead, #mainTable .hm-trail { padding: 0 !important; box-sizing: border-box; cursor: default; }
 
   thead th {
     font-family: 'DM Mono', monospace;
@@ -1117,6 +1153,8 @@
         <button id="btnAll"  class="active" onclick="setView('all')">All</button>
         <button id="btnFavs"             onclick="setView('favs')">⭐ Favorites</button>
       </div>
+      <button class="btn-import btn-import-week hidden" id="btnImportWeek"
+        onclick="openWeekImportPicker()" title="Import a whole week from CSV">⬆ Import week</button>
       <button class="btn-refresh btn-settings hidden" id="btnSettings" onclick="openSettings()" title="Settings">
         <span>⚙</span> Settings
       </button>
@@ -1138,12 +1176,6 @@
     <div id="screenTime">
       <div id="overview">
         <div id="devSummary"></div>
-        <div class="table-wrap">
-          <table id="mainTable">
-            <thead id="tableHead"></thead>
-            <tbody id="tableBody"></tbody>
-          </table>
-        </div>
         <div id="calWrap"></div>
       </div>
       <div id="panel">
@@ -1277,6 +1309,7 @@ function showListScreen() {
   document.getElementById('weekNav').classList.remove('visible');
   document.getElementById('viewToggle').classList.remove('hidden');
   document.getElementById('devSearch').classList.remove('hidden');
+  document.getElementById('btnImportWeek').classList.add('hidden'); // week import is time-screen only
   closePanel();
 }
 
@@ -1475,6 +1508,26 @@ function handleRefresh() {
 }
 
 // ── Render time screen ─────────────────────────────────────────
+// v1.25.0: Billable rate = billable ÷ (billable + non-billable), PTO excluded,
+// as a whole %. Coloured against the target for the developer whose week it is
+// (red below, green at or above). The rounded figure is what's compared, so the
+// colour always agrees with the number shown. "—" when there's nothing to measure.
+function billableRate(mx) {
+  const worked = (mx.billable || 0) + (mx.nonBillable || 0);
+  return worked > 0 ? Math.round(mx.billable / worked * 100) : null;
+}
+function rateStat(mx, target, isAdminTarget) {
+  const rate = billableRate(mx);
+  const hasTarget = typeof target === 'number' && isFinite(target);
+  const cls = (rate === null || !hasTarget) ? '' : (rate < target ? ' rate-low' : ' rate-ok');
+  const tip = 'Billable ÷ (billable + non-billable), PTO excluded.' +
+    (hasTarget ? ' Target ' + target + '% (' + (isAdminTarget ? 'admin' : 'non-admin') + ' target).' : '');
+  return `<div class="wk-stat wk-rate${cls}" title="${esc(tip)}">
+       <div class="label">Billable rate</div>
+       <div class="value">${rate === null ? '—' : rate + '%'}</div>
+     </div>`;
+}
+
 function renderTimeScreen() {
   const m    = state.selectedUser;
   const data = state.weekData;
@@ -1483,6 +1536,20 @@ function renderTimeScreen() {
   const avatarHtml = m.avatar ? `<img src="${m.avatar}" alt="">` : esc(m.initials);
   const totalHrs   = data.byDay.total / 3600000;
   const isFav      = state.members.find(x => x.id === m.id)?.isFavorite;
+
+  // v1.24.0: week breakdown. The three figures add up to Week Total.
+  const mx = data.metrics;
+  const stat = (label, ms, cls, tip) =>
+    `<div class="wk-stat ${cls}" title="${esc(tip)}">
+       <div class="label">${label}</div>
+       <div class="value">${(ms / 3600000).toFixed(2)}h</div>
+     </div>`;
+  const statsHtml = mx ? `<div class="wk-stats">
+      ${rateStat(mx, data.billableTarget, data.memberIsAdmin)}
+      ${stat('Billable', mx.billable, 'wk-bill', 'Billable time, excluding PTO')}
+      ${stat('Non-billable', mx.nonBillable, 'wk-nonbill', 'Non-billable time, excluding PTO')}
+      ${stat('PTO', mx.pto, 'wk-pto', 'Time logged to ' + (data.ptoTicket || 'the PTO ticket') + ' (set PTO_TICKET in the Config sheet)')}
+    </div>` : '';
   document.getElementById('devSummary').innerHTML = `
     <div class="dev-summary">
       <div class="avatar">${avatarHtml}</div>
@@ -1497,8 +1564,7 @@ function renderTimeScreen() {
         </div>
         <div class="email">${esc(m.email)}</div>
       </div>
-      <button class="btn-import btn-import-week hidden" id="btnImportWeek"
-        onclick="openWeekImportPicker()" title="Import a whole week from CSV">⬆ Import week</button>
+      ${statsHtml}
       <div class="week-total">
         <div class="label">Week Total</div>
         <div class="value ${totalColorClass(totalHrs, data.targets.week)}">${totalHrs.toFixed(2)}h</div>
@@ -1507,62 +1573,14 @@ function renderTimeScreen() {
 
   updateWeekImportButton();
 
-  // Table head
-  // v1.21.0: no Total column (Week Total lives in the summary card). A blank
-  // lead cell mirrors the calendar's hour gutter and a trail cell mirrors its
-  // scrollbar, so day columns line up. Widths are measured from the calendar
-  // DOM after it renders (syncHeatmapToCalendar), not hardcoded.
-  const head = document.getElementById('tableHead');
-  let headHtml = '<tr><th class="hm-lead"></th>';
-  DAY_KEYS.forEach((_, i) => {
-    headHtml += `<th>${formatDayHeader(state.weekStartMs, i)}</th>`;
-  });
-  headHtml += '<th class="hm-trail"></th></tr>';
-  head.innerHTML = headHtml;
-
-  // Table body — single row for this developer. Always render the day cells
-  // (even at zero) so the day buttons are available on empty/new weeks — e.g.
-  // to import time into a week that has none yet.
-  const body   = document.getElementById('tableBody');
-  const byDay  = data.byDay;
-
-  let row = '<tr><td class="hm-lead"></td>';
-  DAY_KEYS.forEach((key, idx) => {
-    const ms      = byDay[key] || 0;
-    const hrs     = ms / 3600000;
-    const isWeekend = (idx === 5 || idx === 6);
-    const selected  = state.selectedDayKey === key;
-    row += `<td class="${selected ? 'selected' : ''}" data-day="${idx}" onclick="openDayFromUser('${key}', ${idx})" style="cursor:pointer">
-      ${hourCell(hrs, isWeekend)}
-    </td>`;
-  });
-
-  row += '<td class="hm-trail"></td></tr>';
-  body.innerHTML = row;
-
+  // v1.27.0: the heatmap table is gone; each day's hours chip is in the
+  // calendar's day header (renderCalendar).
   renderCalendar();
-  syncHeatmapToCalendar();
-}
-
-// Measure the calendar's gutter (incl. its left border) and its right-hand
-// chrome (border + scrollbar, whatever width the browser draws) and size the
-// heatmap's lead/trail cells to match, so the 7 day columns align.
-function syncHeatmapToCalendar() {
-  const sc = document.querySelector('#calWrap .cal-scroll');
-  const gutter = sc && sc.querySelector('.cal-gutter');
-  if (!sc || !gutter) return;
-  const scBox = sc.getBoundingClientRect();
-  const lead  = gutter.getBoundingClientRect().right - scBox.left;
-  const trail = Math.max(0, (sc.offsetWidth - sc.clientWidth) - sc.clientLeft);
-  const set = (sel, w) => document.querySelectorAll('#mainTable ' + sel)
-    .forEach(c => { c.style.width = w + 'px'; });
-  set('.hm-lead', lead);
-  set('.hm-trail', trail);
 }
 
 // ── Calendar view (v1.20.0) ───────────────────────────────────
-// Read-only week grid under the heatmap. 24h loaded at CAL_PX_PER_HOUR; the
-// grid's own scroll box shows CAL_VIEW_START..CAL_VIEW_END and opens at 8am.
+// Week grid under the summary card; each day header also shows that day's hours. 24h loaded at CAL_PX_PER_HOUR; the
+// grid's own scroll box fills the window up to CAL_VIEW_START..CAL_VIEW_END (CSS caps it) and opens at 8am.
 // Built purely from state.weekData.entries (no extra server calls, same
 // access scoping as the heatmap). Times use the configured zone (shiftedDate).
 var CAL_PX_PER_HOUR = 60;
@@ -1667,21 +1685,27 @@ function renderCalendar() {
 
   const editOn = !!state.calEdit;
   let head = `<div class="cal-corner"><button class="cal-edit-toggle${editOn ? ' on' : ''}" type="button"
-      title="${editOn ? 'Edit times is ON — drag a block\'s bottom edge to change its end time. Click to turn off.' : 'Edit times: drag a block\'s bottom edge to change its end time'}">✎</button></div>`, cols = '';
+      title="${editOn ? 'Edit times is ON — drag a block to move it, or its bottom edge to change its end time. Click to turn off.' : 'Edit times: drag a block to move it, or its bottom edge to change its end time'}">✎</button></div>`, cols = '';
   perDay.forEach((segs, i) => {
     const sel = state.selectedDayIdx === i && state.selectedDayKey ? ' selected' : '';
-    head += `<div class="cal-dayhead${sel}" data-day="${i}">${esc(formatDayHeader(state.weekStartMs, i))}</div>`;
+    const dayHrs = ((data.byDay && data.byDay[DAY_KEYS[i]]) || 0) / 3600000;
+    head += `<div class="cal-dayhead${sel}" data-day="${i}">
+      <span class="cal-dname">${esc(formatDayHeader(state.weekStartMs, i))}</span>${hourCell(dayHrs, i === 5 || i === 6)}</div>`;
     let blocks = '';
     let pendBar = '';
     segs.forEach(sg => {
       const e = sg.entry;
-      const top = sg.startMin / 60 * px;
       const isPending = !!(state.calPending && state.calPending.eid === e.id && !sg.contBefore);
-      const endMin = isPending ? (state.calPending.endMs - zoneDayStartMs(e.start)) / 60000 : sg.endMin;
-      const h = Math.max(3, (endMin - sg.startMin) / 60 * px);
+      const dayStartMs = zoneDayStartMs(e.start);
+      const startMin = (isPending && state.calPending.startMs != null)
+        ? (state.calPending.startMs - dayStartMs) / 60000 : sg.startMin;
+      const top = startMin / 60 * px;
+      const endMin = isPending ? (state.calPending.endMs - dayStartMs) / 60000 : sg.endMin;
+      const h = Math.max(3, (endMin - startMin) / 60 * px);
       const resizable = editOn && !sg.running && !sg.contBefore && !sg.contAfter;
       const w = 100 / sg.cols, left = sg.col * w;
       const label = (e.customId ? e.customId + ' · ' : '') + (e.description || e.taskName || '');
+      const isPto = !!(data.ptoTicket && String(e.customId || '').toUpperCase() === data.ptoTicket);
       const realEnd = sg.running ? Date.now() : Number(e.end);
       const tip = [
         fmtHM(e.start) + ' – ' + (sg.running ? 'running' : fmtHM(realEnd)) +
@@ -1690,19 +1714,23 @@ function renderCalendar() {
         e.description || '',
         'Tag: ' + ((e.tags && e.tags.length) ? e.tags.join(', ') : '—'),
         e.billable ? 'Billable' : 'Non-billable',
+        isPto ? (e.billable ? '⚠ PTO marked billable' : 'PTO') : '',
         sg.overlap ? '⚠ Overlaps another entry' : '',
       ].filter(Boolean).join('\n');
-      const cls = 'cal-block ' + (e.billable ? 'bill-yes' : 'bill-no') +
-        (sg.overlap ? ' overlap' : '') + (sg.running ? ' running' : '') + (isPending ? ' pending' : '');
+      // v1.24.1: PTO blocks are striped grey; billable PTO is striped red (a discrepancy).
+      const colorCls = isPto ? ('pto' + (e.billable ? ' pto-billable' : '')) : (e.billable ? 'bill-yes' : 'bill-no');
+      const cls = 'cal-block ' + colorCls +
+        (sg.overlap ? ' overlap' : '') + (sg.running ? ' running' : '') + (isPending ? ' pending' : '') +
+        (resizable ? ' movable' : '');
       const timeLine = h >= 36
-        ? `<div class="cal-block-time">${esc(fmtHM(e.start))} – ${esc(sg.running ? 'now' : fmtHM(realEnd))}</div>` : '';
+        ? `<div class="cal-block-time">${esc(fmtHM((isPending && state.calPending.startMs != null) ? state.calPending.startMs : e.start))} – ${esc(sg.running ? 'now' : fmtHM(isPending ? state.calPending.endMs : realEnd))}</div>` : '';
       blocks += `<div class="${cls}" data-day="${i}" data-eid="${esc(e.id)}" title="${esc(tip)}"
         style="top:${top}px;height:${h}px;left:calc(${left}% + 2px);width:calc(${w}% - 4px)">
         <div class="cal-block-label">${esc(label)}</div>${timeLine}${resizable ? `<div class="cal-resize" data-eid="${esc(e.id)}" title="Drag to change the end time"></div>` : ''}</div>`;
       if (isPending) {
         const p = state.calPending;
         pendBar = `<div class="cal-pend" style="top:${top + h + 2}px;left:calc(${left}% + 2px);min-width:calc(${w}% - 4px)">
-          <span class="cal-pend-time">${p.confirmKey ? '⚠ ' : ''}→ ${esc(fmtHM(p.endMs))}</span>
+          <span class="cal-pend-time">${p.confirmKey ? '⚠ ' : ''}→ ${p.startMs != null ? esc(fmtHM(p.startMs)) + '–' : ''}${esc(fmtHM(p.endMs))}</span>
           <button class="cal-pend-ok" type="button" title="Save (Enter)"${p.saving ? ' disabled' : ''}>✓</button>
           <button class="cal-pend-cancel" type="button" title="Cancel (Esc)"${p.saving ? ' disabled' : ''}>✕</button>
         </div>`;
@@ -1712,7 +1740,7 @@ function renderCalendar() {
   });
 
   wrap.innerHTML =
-    `<div class="cal-scroll${editOn ? ' cal-editing' : ''}" style="height:${(CAL_VIEW_END - CAL_VIEW_START) * px + 34}px">
+    `<div class="cal-scroll${editOn ? ' cal-editing' : ''}">
        <div class="cal-head">${head}</div>
        <div class="cal-grid">
          <div class="cal-gutter" style="height:${gridH}px">${gutter}</div>
@@ -1753,9 +1781,14 @@ function renderCalendar() {
   // v1.23.0: drag a block's bottom handle (edit mode only).
   sc.addEventListener('pointerdown', ev => {
     const h = ev.target.closest('.cal-resize');
-    if (!h) return;
-    ev.preventDefault(); ev.stopPropagation();
-    startCalResize(h.dataset.eid, h.closest('.cal-block'), h.closest('.cal-daycol'));
+    if (h) {
+      ev.preventDefault(); ev.stopPropagation();
+      startCalResize(h.dataset.eid, h.closest('.cal-block'), h.closest('.cal-daycol'));
+      return;
+    }
+    // v1.26.0: drag a block's body to move it (same day, duration kept).
+    const b = ev.target.closest('.cal-block.movable');
+    if (b && state.calEdit) startCalMove(b.dataset.eid, b, b.closest('.cal-daycol'), ev.clientY);
   });
 }
 
@@ -1813,6 +1846,85 @@ function startCalResize(eid, blockEl, colEl) {
   document.addEventListener('pointerup', up);
 }
 
+// ── Calendar move (v1.26.0) ───────────────────────────────────
+// Edit mode only. Dragging a block's body moves it within its day, keeping its
+// duration. It only becomes a drag once the pointer travels CAL_MOVE_THRESHOLD
+// px, so a plain click still opens the entry. The new START snaps to the
+// clock's quarter-hours and the block can't leave its day. A position that
+// overlaps another entry is shown red while dragging and refused on drop.
+var CAL_MOVE_THRESHOLD = 4;
+
+// Snapped start (UTC ms) for a pointer at pointerMin, grabbed grabMin into the block.
+function calMoveStart(dayStartMs, durMs, pointerMin, grabMin) {
+  const Q = 15, durMin = durMs / 60000;
+  const q = Math.round((pointerMin - grabMin) / Q) * Q;
+  const startMin = Math.min(Math.max(q, 0), 1440 - durMin);
+  return dayStartMs + startMin * 60000;
+}
+
+function calMoveOverlaps(entry, startMs, endMs) {
+  const day = zoneDayStartMs(entry.start);
+  const dayEntries = (state.weekData?.entries || []).filter(o => zoneDayStartMs(o.start) === day);
+  return findTimeOverlaps(dayEntries, entry.id, startMs, endMs, Date.now());
+}
+
+function calOverlapText(overlaps) {
+  const o = overlaps[0];
+  return (o.customId ? o.customId + ' ' : '') + fmtHM(o.start) + '–' +
+    (Number(o.durationMs) > 0 ? fmtHM(o.end) : 'now') +
+    (overlaps.length > 1 ? ' and ' + (overlaps.length - 1) + ' more' : '');
+}
+
+function startCalMove(eid, blockEl, colEl, downY) {
+  const entry = (state.weekData?.entries || []).find(x => x.id === eid);
+  if (!entry || !blockEl || !colEl || !(entry.durationMs > 0)) return;
+  const px = CAL_PX_PER_HOUR;
+  const dayStart = zoneDayStartMs(entry.start);
+  const durMs = Number(entry.end) - Number(entry.start);
+  const origTopPx = (Number(entry.start) - dayStart) / 3600000 * px;
+  const grabMin = (downY - colEl.getBoundingClientRect().top - origTopPx) / px * 60;
+  let moving = false, startMs = Number(entry.start), tip = null, blocked = false;
+
+  const move = ev => {
+    if (!moving) {
+      if (Math.abs(ev.clientY - downY) < CAL_MOVE_THRESHOLD) return;
+      moving = true;
+      state.calPending = null; // a new drag discards any earlier staged change
+      tip = document.createElement('div');
+      tip.className = 'cal-pend dragging';
+      tip.style.left = blockEl.style.left;
+      colEl.appendChild(tip);
+      blockEl.classList.add('moving');
+    }
+    const rect = colEl.getBoundingClientRect();
+    startMs = calMoveStart(dayStart, durMs, (ev.clientY - rect.top) / px * 60, grabMin);
+    const topPx = (startMs - dayStart) / 3600000 * px;
+    blockEl.style.top = topPx + 'px';
+    blocked = calMoveOverlaps(entry, startMs, startMs + durMs).length > 0;
+    blockEl.classList.toggle('move-blocked', blocked);
+    tip.style.top = (topPx + durMs / 3600000 * px + 2) + 'px';
+    tip.textContent = (blocked ? '⛔ ' : '→ ') + fmtHM(startMs) + '–' + fmtHM(startMs + durMs);
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    if (!moving) return; // a plain click: let it open the entry as usual
+    state.calSuppressClick = true;
+    setTimeout(() => { state.calSuppressClick = false; }, 0);
+    const overlaps = calMoveOverlaps(entry, startMs, startMs + durMs);
+    if (overlaps.length) {
+      state.calPending = null;
+      showToast('Can\'t move there: it would overlap ' + calOverlapText(overlaps) + '.', true);
+    } else {
+      state.calPending = (startMs !== Number(entry.start))
+        ? { eid, kind: 'move', startMs, endMs: startMs + durMs, confirmKey: null, saving: false } : null;
+    }
+    renderCalendar();
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+}
+
 function cancelCalResize() {
   if (!state.calPending || state.calPending.saving) return;
   state.calPending = null;
@@ -1824,7 +1936,7 @@ function submitCalResize() {
   if (!p || p.saving) return;
   const entry = (state.weekData?.entries || []).find(x => x.id === p.eid);
   if (!entry) { cancelCalResize(); return; }
-  const startMs = Number(entry.start), endMs = p.endMs;
+  const startMs = (p.startMs != null) ? p.startMs : Number(entry.start), endMs = p.endMs;
 
   const dirty = document.querySelectorAll('#panelBody .btn-save.enabled').length;
   if (dirty) {
@@ -1835,6 +1947,14 @@ function submitCalResize() {
   const key = startMs + '|' + endMs;
   const dayEntries = (state.weekData.entries || []).filter(o => zoneDayStartMs(o.start) === zoneDayStartMs(startMs));
   const overlaps = findTimeOverlaps(dayEntries, p.eid, startMs, endMs, Date.now());
+  // v1.26.0: a move that overlaps is refused outright (re-checked here in
+  // case the week changed since the drop); a resize still warns.
+  if (overlaps.length && p.kind === 'move') {
+    showToast('Can\'t move there: it would overlap ' + calOverlapText(overlaps) + '.', true);
+    state.calPending = null;
+    renderCalendar();
+    return;
+  }
   if (overlaps.length && p.confirmKey !== key) {
     const o = overlaps[0];
     showToast('⚠ Overlaps ' + (o.customId ? o.customId + ' ' : '') + fmtHM(o.start) + '–' +
@@ -1875,8 +1995,7 @@ function setDayHover(i) {
   document.querySelectorAll('.day-hover').forEach(el => el.classList.remove('day-hover'));
   if (i < 0) return;
   document.querySelectorAll(
-    '#calWrap .cal-dayhead[data-day="' + i + '"], #calWrap .cal-daycol[data-day="' + i + '"], ' +
-    '#tableBody td[data-day="' + i + '"]'
+    '#calWrap .cal-dayhead[data-day="' + i + '"], #calWrap .cal-daycol[data-day="' + i + '"]'
   ).forEach(el => el.classList.add('day-hover'));
 }
 
@@ -1915,13 +2034,16 @@ function openDayPanel(dayKey, dayIdx) {
   let html = '<div class="panel-search-status hidden" id="panelSearchStatus"></div>';
   entries.forEach(e => { html += renderEntryRow(e); });
   body.innerHTML = html;
-  applyPanelSearch();
 
+  // v1.23.2: size the description boxes while every row is still visible.
+  // A hidden (display:none) textarea measures 0 high, so sizing after the
+  // filter collapsed any row that was hidden at that moment.
   body.querySelectorAll('.field-input').forEach(el => {
     el.addEventListener('input', () => markDirty(el));
     autoResize(el);
     el.addEventListener('input', () => autoResize(el));
   });
+  applyPanelSearch();
   body.querySelectorAll('.billable-chk').forEach(el => {
     el.addEventListener('change', () => markDirtyById(el.dataset.eid));
   });
@@ -1997,8 +2119,14 @@ function applyPanelSearch() {
   let shown = 0;
   rows.forEach(r => {
     const hit = focus ? r.dataset.eid === focus : (!q || (r.dataset.search || '').includes(q));
+    const wasHidden = r.classList.contains('search-hidden');
     if (hit) shown++;
     r.classList.toggle('search-hidden', !hit);
+    // v1.23.2 safety net: re-size a description box when its row is revealed,
+    // or if it was ever left at 0 height.
+    if (hit) r.querySelectorAll('.field-input').forEach(ta => {
+      if (wasHidden || ta.style.height === '0px') autoResize(ta);
+    });
     body.querySelectorAll('.entry-aux[data-eid="' + r.dataset.eid + '"]')
       .forEach(a => a.classList.toggle('search-hidden', !hit));
   });
@@ -2651,7 +2779,8 @@ function weekInImportWindow() {
 function updateWeekImportButton() {
   const btn = document.getElementById('btnImportWeek');
   if (!btn) return;
-  const show = viewingOwnTimesheet() && weekInImportWindow();
+  // v1.25.1: the button lives in the header, so it must also be on the time screen.
+  const show = state.screen === 'time' && viewingOwnTimesheet() && weekInImportWindow();
   btn.classList.toggle('hidden', !show);
 }
 

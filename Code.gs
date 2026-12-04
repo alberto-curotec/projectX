@@ -1,6 +1,6 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.23.1
+// Version: 1.27.0
 // ============================================================
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
@@ -38,11 +38,30 @@ function getConfig() {
   // consistent regardless of the Apps Script server's timezone.
   const tzOffset = String(cfg['TIMEZONE_OFFSET'] || '-03:00').trim();
 
+  // PTO_TICKET (v1.24.0): the ticket all PTO time is logged to. Optional;
+  // defaults to CTK-1644. Entries on it count as PTO in the week metrics,
+  // whatever their billable flag.
+  const ptoTicket = String(cfg['PTO_TICKET'] || 'CTK-1644').trim().toUpperCase();
+
+  // BILLABLE_TARGET_ADMIN / BILLABLE_TARGET (v1.25.0): billable-rate targets
+  // in %, for developers who are admins (ADMIN_EMAILS) and everyone else.
+  // Optional; default 60 and 80. Anything that isn't a number from 0 to 100
+  // falls back to the default.
+  const pct = function(v, dflt) {
+    const n = Number(String(v === undefined ? '' : v).replace('%', '').trim());
+    return (String(v || '').trim() !== '' && isFinite(n) && n >= 0 && n <= 100) ? n : dflt;
+  };
+  const targetAdmin = pct(cfg['BILLABLE_TARGET_ADMIN'], 60);
+  const targetOther = pct(cfg['BILLABLE_TARGET'], 80);
+
   _config = {
     API_TOKEN:         token,
     TEAM_ID:           teamId,
     ADMIN_EMAILS:      adminEmails,
     TIMEZONE_OFFSET:   tzOffset,
+    PTO_TICKET:        ptoTicket,
+    BILLABLE_TARGET_ADMIN: targetAdmin,
+    BILLABLE_TARGET:       targetOther,
     HOURS_TARGET_DAY:  8,
     HOURS_TARGET_WEEK: 40,
   };
@@ -673,16 +692,33 @@ function getDeveloperWeekData(userId, weekStartMs) {
   const data    = clickupGet(path);
   const entries = (data.data || []).map(formatEntry);
 
-  const byDay = { mon:0, tue:0, wed:0, thu:0, fri:0, sat:0, sun:0, total:0 };
+  // Totals skip running timers (ClickUp reports them with a negative
+  // duration), so a running timer no longer pulls the totals down (v1.24.0).
+  // metrics splits the same total into billable / non-billable / PTO;
+  // the three always add up to byDay.total.
+  const byDay   = { mon:0, tue:0, wed:0, thu:0, fri:0, sat:0, sun:0, total:0 };
+  const metrics = { billable:0, nonBillable:0, pto:0 };
   entries.forEach(e => {
+    if (!(e.durationMs > 0)) return;
     const key = msToDayKey(e.start);
-    if (byDay[key] !== undefined) {
-      byDay[key]  += e.durationMs;
-      byDay.total += e.durationMs;
-    }
+    if (byDay[key] === undefined) return;
+    byDay[key]  += e.durationMs;
+    byDay.total += e.durationMs;
+    if (String(e.customId || '').toUpperCase() === cfg.PTO_TICKET) metrics.pto += e.durationMs;
+    else if (e.billable) metrics.billable += e.durationMs;
+    else metrics.nonBillable += e.durationMs;
   });
 
-  return { byDay, entries, targets: { day: cfg.HOURS_TARGET_DAY, week: cfg.HOURS_TARGET_WEEK }, weekStartMs };
+  // Billable-rate target follows the developer whose week this is: admins
+  // (by ADMIN_EMAILS) get BILLABLE_TARGET_ADMIN, everyone else BILLABLE_TARGET.
+  // getRawMembers_ is already loaded by resolveViewer_, so no extra API call.
+  const member = getRawMembers_().find(function(m) { return String(m.user.id) === String(userId); });
+  const memberEmail = String((member && member.user.email) || '').trim().toLowerCase();
+  const memberIsAdmin = !!memberEmail && cfg.ADMIN_EMAILS.indexOf(memberEmail) !== -1;
+  const billableTarget = memberIsAdmin ? cfg.BILLABLE_TARGET_ADMIN : cfg.BILLABLE_TARGET;
+
+  return { byDay, metrics, ptoTicket: cfg.PTO_TICKET, billableTarget, memberIsAdmin, entries,
+    targets: { day: cfg.HOURS_TARGET_DAY, week: cfg.HOURS_TARGET_WEEK }, weekStartMs };
 }
 
 function formatEntry(e) {
