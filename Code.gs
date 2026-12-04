@@ -1,7 +1,10 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.28.0
+// Version: 1.28.1
 // ============================================================
+
+// Keep in sync with the header above, UI_VERSION in Index.html and the CHANGELOG.
+const APP_VERSION = '1.28.1';
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
 const SPREADSHEET_ID = '1xFMDMGj5g7RCEKKvkMCh7npQub00ZyIC87Zg0ojEE4Y'; // Paste your Google Spreadsheet ID here
@@ -543,6 +546,11 @@ function doGet() {
     .createHtmlOutputFromFile('Index')
     .setTitle('ClickUp — Time by Developer')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// v1.28.1: lets the page check that Code.gs and Index.html were deployed together.
+function getAppVersion() {
+  return APP_VERSION;
 }
 
 // ── Favorites (PropertiesService — per Google account) ───────

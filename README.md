@@ -123,6 +123,8 @@ Optionally, add a tab named **`EventRules`** to auto-assign a ticket (and tag/bi
 5. Click **Deploy**
 6. Copy the web app URL and share with your team
 
+**Updating:** paste in **both** Code.gs and Index.html, then **Deploy → Manage deployments → edit → Version: New version → Deploy**, and hard-refresh. The version tag in the lower-right corner confirms it: grey means both files match, red ("UI v… · server v…") means one of them is stale.
+
 > ⚠️ **Access control depends on this deployment setting.** Viewer identity comes from `Session.getActiveUser().getEmail()`, which only returns the real viewer email when the app is deployed **Execute as: Me** with access limited to **Anyone within your Workspace domain**, and the viewer is signed in with a domain account. If access is set to plain "Anyone", the email comes back empty and everyone (except the deployer) fails closed.
 
 ### 4. Permissions

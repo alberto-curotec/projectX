@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.28.1] — 2026-12-04
+
+### Added
+- **Version tag in the lower-right corner.** Small muted text (e.g. "v1.28.1") on every screen; it doesn't block clicks.
+  - On load, the page asks the server for its version (`getAppVersion()`, new in Code.gs). If Code.gs and Index.html differ, the tag turns red and shows both, e.g. "UI v1.28.1 · server v1.28.0", with a tooltip saying to update the older file and deploy a new version.
+  - New constants `APP_VERSION` (Code.gs) and `UI_VERSION` (Index.html), kept in sync with the header and this changelog.
+
+### Upgrade note
+- Replace **both** Code.gs and Index.html, then Deploy → Manage deployments → New version and hard-refresh. A grey tag means they match; a red one means one file is stale. (If Code.gs is older than 1.28.1 the server check can't run, so only the UI version shows.)
+
 ## [1.28.0] — 2026-12-04
 
 ### Added

@@ -977,6 +977,12 @@
   }
   #toast.show { transform: translateY(0); opacity: 1; }
   #toast.err  { border-color: var(--red); color: var(--red); }
+  /* v1.28.1: version tag; turns red when Code.gs and Index.html differ */
+  #appVersion {
+    position: fixed; right: 8px; bottom: 4px; z-index: 150; pointer-events: none;
+    font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); opacity: .7;
+  }
+  #appVersion.mismatch { color: var(--red); opacity: 1; pointer-events: auto; cursor: help; }
 
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -1248,6 +1254,7 @@
 
 <!-- Toast -->
 <div id="toast"></div>
+<div id="appVersion"></div>
 
 <!-- CSV import -->
 <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none" />
@@ -4901,6 +4908,25 @@ function setSettingsLocked(on, text) {
   if (text) document.getElementById('settingsLockText').textContent = text;
   lock.classList.toggle('hidden', !on);
 }
+
+// ── Version tag (v1.28.1) ─────────────────────────────────────
+// Keep in sync with APP_VERSION in Code.gs and the CHANGELOG.
+var UI_VERSION = '1.28.1';
+function renderAppVersion(serverVersion) {
+  const el = document.getElementById('appVersion');
+  if (!el) return;
+  const mismatch = !!serverVersion && serverVersion !== UI_VERSION;
+  el.classList.toggle('mismatch', mismatch);
+  el.textContent = mismatch ? 'UI v' + UI_VERSION + ' · server v' + serverVersion : 'v' + UI_VERSION;
+  el.title = mismatch
+    ? 'Code.gs and Index.html are different versions. Update the older file in the script editor, then deploy a new version.'
+    : '';
+}
+renderAppVersion(null);
+google.script.run
+  .withSuccessHandler(v => renderAppVersion(String(v || '')))
+  .withFailureHandler(() => {})   // older Code.gs without getAppVersion: keep the UI version only
+  .getAppVersion();
 </script>
 </body>
 </html>
