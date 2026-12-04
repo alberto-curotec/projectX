@@ -1,10 +1,10 @@
 // ============================================================
 // ClickUp Time by Developer — Apps Script Web App
-// Version: 1.29.2
+// Version: 2.0.0
 // ============================================================
 
 // Keep in sync with the header above, UI_VERSION in Index.html and the CHANGELOG.
-const APP_VERSION = '1.29.2';
+const APP_VERSION = '2.0.0';
 
 // ── Spreadsheet pointer (not a secret — just a pointer) ──────
 const SPREADSHEET_ID = '1xFMDMGj5g7RCEKKvkMCh7npQub00ZyIC87Zg0ojEE4Y'; // Paste your Google Spreadsheet ID here
@@ -194,7 +194,27 @@ function getViewerContext() {
     isAdmin:         viewer.isAdmin,
     matchedMemberId: viewer.matchedMemberId, // null for admins
     tzOffset:        getConfig().TIMEZONE_OFFSET,
+    themePref:       getThemePref(),           // v2.0.0: 'light' | 'dark' | '' (follow the computer)
   };
+}
+
+// ── Theme preference — per person (v2.0.0) ──────────────────
+// Like favorites: keyed by the viewer's sign-in email in ScriptProperties,
+// because the web app runs as the deployer (UserProperties is shared).
+function getThemePref() {
+  const email = viewerEmail_();
+  if (!email) return '';
+  const v = PropertiesService.getScriptProperties().getProperty('theme:' + email);
+  return (v === 'light' || v === 'dark') ? v : '';
+}
+
+function setThemePref(theme) {
+  const email = viewerEmail_();
+  if (!email) throw new Error('Saving the theme needs a signed-in Google account.');
+  const props = PropertiesService.getScriptProperties();
+  if (theme === 'light' || theme === 'dark') props.setProperty('theme:' + email, theme);
+  else props.deleteProperty('theme:' + email);   // '' = follow the computer again
+  return getThemePref();
 }
 
 // ── Import guardrail (server-side, authoritative) ────────────
@@ -595,16 +615,47 @@ function getAppVersion() {
   return APP_VERSION;
 }
 
-// ── Favorites (PropertiesService — per Google account) ───────
+// ── Favorites — per person (v1.30.0) ──────────────────────────
+// The web app runs as the deployer, so UserProperties is ONE store shared by
+// every visitor (before 1.30.0 everyone saw the deployer's list). Favorites are
+// now kept in ScriptProperties under the viewer's own sign-in email.
+// (Ticket → tag memory deliberately stays shared team-wide.)
+
+function viewerEmail_() {
+  try { return (Session.getActiveUser().getEmail() || '').trim().toLowerCase(); }
+  catch (e) { return ''; }
+}
+
+function favoritesKey_() {
+  const email = viewerEmail_();
+  return email ? 'favorites:' + email : null;
+}
 
 function getFavorites() {
-  const raw = PropertiesService.getUserProperties().getProperty('favorites');
-  return raw ? JSON.parse(raw) : [];
+  const key = favoritesKey_();
+  if (!key) return [];                       // unidentified viewers get no list
+  const props = PropertiesService.getScriptProperties();
+  let raw = props.getProperty(key);
+  if (raw === null) {
+    // One-time migration: the old shared list was the deployer's own. Copy it
+    // to the deployer's key; the old copy is left in place as a safety net.
+    let owner = '';
+    try { owner = (Session.getEffectiveUser().getEmail() || '').trim().toLowerCase(); } catch (e) { owner = ''; }
+    const legacy = PropertiesService.getUserProperties().getProperty('favorites');
+    if (legacy && owner && key === 'favorites:' + owner) {
+      props.setProperty(key, legacy);
+      raw = legacy;
+    }
+  }
+  if (!raw) return [];
+  try { return JSON.parse(raw); } catch (e) { return []; }
 }
 
 function setFavorites(ids) {
-  PropertiesService.getUserProperties().setProperty('favorites', JSON.stringify(ids));
-  return ids;
+  const key = favoritesKey_();
+  if (!key) throw new Error('Favorites need a signed-in Google account.');
+  PropertiesService.getScriptProperties().setProperty(key, JSON.stringify(ids || []));
+  return ids || [];
 }
 
 function getTeamId() {
@@ -621,13 +672,20 @@ function getWorkspaceTags() {
 }
 
 function toggleFavorite(userId) {
-  let favs = getFavorites();
-  if (favs.includes(userId)) {
-    favs = favs.filter(id => id !== userId);
-  } else {
-    favs.push(userId);
+  // Read-modify-write: lock so two quick clicks (or two tabs) can't lose one.
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    let favs = getFavorites();
+    if (favs.includes(userId)) {
+      favs = favs.filter(id => id !== userId);
+    } else {
+      favs.push(userId);
+    }
+    return setFavorites(favs);
+  } finally {
+    lock.releaseLock();
   }
-  return setFavorites(favs);
 }
 
 // ── ClickUp API Helpers ───────────────────────────────────────

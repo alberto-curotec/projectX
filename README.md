@@ -14,7 +14,7 @@ Built as a companion tool to [clickup-time-entries-sheet](https://github.com/you
 - Targets: 8h/day, 40h/week
 - Week navigation (Prev / Next / This Week)
 - Toggle between **All developers** and **⭐ Favorites**
-- Star any developer to add them to your personal shortlist (stored per Google account via PropertiesService — each user's favorites are independent)
+- Star any developer to add them to your personal shortlist. Each person has their own list, keyed by the Google account they sign in with (the shared ticket → tag memory stays team-wide).
 
 **Developer detail panel**
 - Click any developer row to open a slide-in panel showing their full week of entries
@@ -131,7 +131,7 @@ Optionally, add a tab named **`EventRules`** to auto-assign a ticket (and tag/bi
 
 On first run, Google will ask you to authorize:
 - External URL requests (to call the ClickUp API)
-- User properties (to store favorites per user)
+- Script and user properties (favorites per person, ticket → tag memory, settings)
 
 ---
 
@@ -144,6 +144,19 @@ On first run, Google will ask you to authorize:
 | ClickUp API token | Read + Write time entries |
 
 ---
+
+## Appearance & theme
+
+The app uses the **Curotec Design System**: navy `#222C47` text, electric blue `#3A66FF` for actions and billable time, the slate greys, and the **Plus Jakarta Sans** font (loaded from Google Fonts).
+
+- **Light and dark.** The **Dark** switch in the header changes the theme. Your choice is saved for you (keyed by your sign-in email) and follows you to other computers.
+- **Until you choose,** the app follows your computer's light/dark setting, and switches live when that changes.
+- **Calendar colours:**
+  - solid blue = billable
+  - grey = non-billable
+  - gold stripes = PTO
+  - red stripes = PTO marked billable (a discrepancy)
+- **Day panel:** each entry is a card. A thin blue or grey stripe on its left shows whether it's saved as billable.
 
 ## Color coding reference
 
@@ -231,9 +244,12 @@ In the day panel, **double-click an entry's time** to edit its start and end. Th
 
 Click the **✎** button in the calendar's top-left corner to turn on edit mode. Then drag a block's **bottom edge** to change its end time, or drag the **block itself** to move it within its day. Both snap to quarter-hours; a plain click still opens the entry.
 
-- **Move and resize combine.** Each drag builds on the block's staged times, so you can move a block and then stretch it (or the other way round) and confirm everything with one **✓** / **✕** (or Enter / Esc). Nothing is saved until you confirm. Starting on a different block discards the first one's staged change.
-- **Overlaps are allowed while you work, not when you save.** If the staged time overlaps another entry, the block stays where you put it, outlined in red, and ✓ is disabled with the reason shown until you move or resize it clear.
-- Unsaved edits in the day panel must be saved or discarded first. Running timers and entries crossing midnight can't be moved or resized. Edit mode turns off when you change week or developer.
+- **Move and resize combine.** Each drag builds on the block's staged times, so you can move a block and then stretch it (or the other way round). Nothing is saved until you confirm.
+- **Several blocks at once.** Every block you change keeps its own staged change, with its own **✓** / **✕**. A bar above the calendar shows "N staged changes · **Save all** · **Discard all**". Enter saves all; Esc discards (it asks first when there's more than one).
+- **Overlaps are allowed while you work, not when you save.** A staged block is checked against where the other blocks are *staged* to go, so you can swap two blocks. If it overlaps, it stays where you put it, outlined in red, and its ✓ (and Save all) are disabled until it's clear. A block that's only clear once another staged change is saved (one half of a swap) can't be saved on its own; use Save all.
+- **Save all** saves one change at a time (ClickUp has no multi-entry save). If one fails, the rest still save; the failed one stays staged with ⚠ and the reason on hover. Staged changes survive the reload that follows a save.
+- **Leaving with unsaved changes.** Changing week, going back to the developer list, or turning off ✎ asks before discarding. Closing or reloading the tab shows the browser's own warning.
+- Unsaved edits in the day panel must be saved or discarded first. Creating a new entry waits until staged changes are saved or discarded. Running timers and entries crossing midnight can't be moved or resized.
 
 The day panel's time editor (above) is the one place where you can still save an overlap on purpose, with a warning and a second ✓.
 

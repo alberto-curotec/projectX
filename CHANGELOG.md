@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] — 2026-12-04
+
+A new major version for the redesign: the app looks and feels different everywhere. Nothing breaks — the Config sheet, server endpoints and stored data (favorites, tag memory, rules) carry over with no manual step. This release was briefly packaged as 1.31.0 and never deployed under that number.
+
+### Added
+- **Light and dark themes.** A **Dark** switch in the header.
+  - Until a person chooses, the app follows their computer's setting, and switches live when it changes.
+  - A choice is saved per person on the server (`theme:<email>` in script properties, like favorites) and comes back with the viewer context, so it follows them across computers.
+  - The choice is also cached in the browser, so the page paints in the right theme before anything loads.
+- New server functions: `getThemePref()` / `setThemePref(theme)`. `getViewerContext()` now includes `themePref`.
+
+### Changed
+- **New look, built on the Curotec Design System,** following the direction chosen on the design canvas: A's calm layout with B's solid blocks.
+  - **Fonts and header:** Plus Jakarta Sans replaces DM Sans / DM Mono. The header shows the Curotec mark and "Time by Developer".
+  - **Week summary:** no box. Large numbers with small captions; the billable rate is green or red against the target.
+  - **Calendar:**
+    - Rounded calendar, with sentence-case day names and pill-shaped hour chips.
+    - Billable blocks are solid blue and non-billable blocks grey; PTO is gold-striped.
+  - **Day panel:** entries are cards on a subtle background, with a thin stripe for billable (blue) or non-billable (grey), based on the saved state.
+  - **Developer list:** cards with soft shadows and gradient initials, and a pill-shaped All / Favorites toggle.
+  - **Controls:** buttons, inputs and toggles follow the design system — blue primary action, outlined secondary buttons, a blue focus ring, and the blue→cyan gradient on switches.
+- Every colour in the stylesheet now comes from one set of theme variables (light by default, dark under `data-theme="dark"`). A test fails if a hard-coded colour slips back in.
+
+### Upgrade note
+- Both files changed: replace Code.gs **and** Index.html, deploy a new version, and hard-refresh. The corner tag should read v2.0.0.
+- Everyone starts on their computer's light/dark setting. The Dark switch saves a choice per person.
+
+## [1.30.0] — 2026-12-04
+
+### Added
+- **Several staged calendar changes at once.** Editing a second block no longer resets the first. Every block you move or resize keeps its own staged change, with its own ✓ / ✕.
+  - **Save bar** above the calendar: "N staged changes · Save all · Discard all". Enter saves all; Esc discards (one change: right away; more: asks first).
+  - **Overlaps are checked against where the other blocks are staged to go**, so two blocks can swap places. A block that's only clear once another staged change is saved can't be saved on its own (its ✓ says to use Save all).
+  - **Save all** saves one change at a time and keeps going past failures. Failed changes stay staged, marked ⚠, with the reason on hover; re-editing a block clears its error. One reload at the end.
+  - A staged block dropped on top of another is drawn on the **right half** of its slot, so the block underneath can still be grabbed (e.g. to finish a swap).
+  - **Staged changes survive reloads** (after a single ✓, an import, a panel save or ↻). A stage is dropped only when its entry is gone or its saved times already match.
+  - **Asks before discarding:** changing week (‹ › TODAY), going back to the developer list, or turning off ✎ opens an in-app "Discard N changes?" dialog. Closing or reloading the tab shows the browser's leave-page warning.
+- **Favorites per person.** Each viewer now has their own favorites, stored under their sign-in email.
+
+### Changed
+- Dragging out a New entry no longer discards staged moves; **Create** stays disabled ("Save or discard the N staged calendar changes first") while any are pending, because creating reloads the week.
+- Favorites are stored in script properties under `favorites:<email>`, and toggling uses a lock so quick clicks can't lose an update.
+
+### Fixed
+- **Everyone saw the deployer's favorites.** The web app runs as the deployer, so "user properties" were one shared store for every visitor.
+  - The deployer's existing list moves to his own key automatically; the old copy is left in place as a safety net.
+  - Everyone else starts with an empty list.
+  - Ticket → tag memory deliberately stays shared team-wide.
+
+### Upgrade note
+- Both files changed: replace Code.gs **and** Index.html, deploy a new version, hard-refresh. The corner tag should read v1.30.0.
+- Nothing to do for favorites: the deployer's list migrates on his first visit, and nobody else can pick it up.
+
 ## [1.29.2] — 2026-12-04
 
 ### Changed

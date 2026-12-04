@@ -4,36 +4,135 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ClickUp — Time by Developer</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script>
+  // v2.0.0: set the theme before anything paints. The saved choice (cached in
+  // this browser; the server copy is applied once it loads) wins; otherwise
+  // follow the computer's light/dark setting.
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('ctbd-theme'); } catch (e) { t = null; }
+    if (t !== 'light' && t !== 'dark') {
+      t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+  /* v2.0.0: theme tokens from the Curotec Design System (navy #222C47, electric
+     blue #3A66FF, slate ramp, Plus Jakarta Sans). Light is the default; dark is
+     <html data-theme="dark">. Every colour in this file goes through these. */
   :root {
-    --bg:         #0f1117;
-    --surface:    #171b26;
-    --surface2:   #1e2333;
-    --border:     #2a2f42;
-    --border2:    #343a50;
-    --text:       #e8eaf0;
-    --muted:      #6b7394;
-    --accent:     #4f8ef7;
-    --accent-dim: #1e3160;
-    --green:      #22c55e;
-    --green-bg:   #0d2a1a;
-    --yellow:     #eab308;
-    --yellow-bg:  #2a2200;
-    --red:        #ef4444;
-    --red-bg:     #2a0d0d;
-    --gray:       #4b5168;
-    --gray-bg:    #181c27;
+    color-scheme: light;
+    --font-sans:  'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --bg:         #ffffff;
+    --bg-subtle:  #f4f6fb;
+    --surface:    #ffffff;
+    --surface2:   #f4f6fb;
+    --surface3:   #eaeef6;
+    --border:     #e3e8f2;
+    --border2:    #c2cbe0;
+    --text:       #222c47;
+    --text-body:  #3c4760;
+    --muted:      #616d8a;
+    --accent:     #2a55ee;
+    --accent-btn: #2a55ee;
+    --accent-btn-hover: #1f3fd0;
+    --on-accent:  #ffffff;
+    --accent-dim: #e7edff;
+    --accent-soft:  rgba(42,85,238,.07);
+    --accent-soft2: rgba(42,85,238,.14);
+    --green:      #14804f;
+    --green-bg:   #d7f4e6;
+    --yellow:     #a3660b;
+    --yellow-bg:  #fdeecb;
+    --yellow-soft: rgba(244,165,44,.14);
+    --red:        #c4282d;
+    --red-bg:     #fbdcdd;
+    --red-soft:   rgba(229,72,77,.14);
+    --gray:       #6e7a98;
+    --gray-bg:    #eaeef6;
+    --star:       #d99323;
+    --bill-bg:    #3a66ff;
+    --bill-border:#2a55ee;
+    --bill-text:  #ffffff;
+    --bill-muted: rgba(255,255,255,.82);
+    --nonbill-bg: #dbe1ee;
+    --nonbill-border: #c2cbe0;
+    --nonbill-text: #222c47;
+    --pto-a:      #fbe3ac;
+    --pto-b:      #fdf2d6;
+    --pto-text:   #6b4a0f;
+    --pto-bill-a: rgba(229,72,77,.34);
+    --pto-bill-b: rgba(229,72,77,.14);
+    --grid-half:  rgba(34,44,71,.035);
+    --block-line: rgba(34,44,71,.10);
+    --shadow-sm:  0 2px 6px rgba(34,44,71,.08);
+    --shadow-md:  0 8px 24px rgba(34,44,71,.10);
+    --shadow-lg:  0 24px 64px rgba(34,44,71,.20);
+    --ring:       inset 0 0 0 1px rgba(34,44,71,.07);
+    --overlay:    rgba(17,23,42,.45);
+    --scrim:      rgba(255,255,255,.72);
     --radius:     8px;
+    --radius-lg:  16px;
     --header-h:   64px;
     --panel-w:    560px;
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg:         #11172a;
+    --bg-subtle:  #0d1324;
+    --surface:    #161e33;
+    --surface2:   #1b2540;
+    --surface3:   #222c47;
+    --border:     #263049;
+    --border2:    #36415f;
+    --text:       #eef1f8;
+    --text-body:  #c2cbe0;
+    --muted:      #a3afcc;
+    --accent:     #7d9cff;
+    --accent-btn: #3a66ff;
+    --accent-btn-hover: #2a55ee;
+    --on-accent:  #ffffff;
+    --accent-dim: #1f2d5c;
+    --accent-soft:  rgba(97,136,255,.10);
+    --accent-soft2: rgba(97,136,255,.20);
+    --green:      #4fd69a;
+    --green-bg:   #12352a;
+    --yellow:     #f4b13a;
+    --yellow-bg:  #3a2e12;
+    --yellow-soft: rgba(244,177,58,.14);
+    --red:        #ff8a8e;
+    --red-bg:     #3a1a22;
+    --red-soft:   rgba(229,72,77,.20);
+    --gray:       #8591b0;
+    --gray-bg:    #1b2540;
+    --star:       #f4b13a;
+    --bill-bg:    #3a66ff;
+    --bill-border:#6188ff;
+    --bill-text:  #ffffff;
+    --bill-muted: rgba(255,255,255,.80);
+    --nonbill-bg: #2c3858;
+    --nonbill-border: #3a4a72;
+    --nonbill-text: #e6ebf7;
+    --pto-a:      rgba(244,177,58,.30);
+    --pto-b:      rgba(244,177,58,.14);
+    --pto-text:   #fbe3ac;
+    --grid-half:  rgba(255,255,255,.03);
+    --block-line: rgba(255,255,255,.08);
+    --shadow-sm:  0 2px 6px rgba(0,0,0,.30);
+    --shadow-md:  0 8px 24px rgba(0,0,0,.35);
+    --shadow-lg:  0 24px 64px rgba(0,0,0,.55);
+    --ring:       inset 0 0 0 1px rgba(255,255,255,.07);
+    --overlay:    rgba(5,8,18,.62);
+    --scrim:      rgba(17,23,42,.72);
   }
 
   html, body { height: 100%; }
   body {
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-sans);
     background: var(--bg);
     color: var(--text);
     font-size: 14px;
@@ -63,7 +162,7 @@
   .header-center { display: flex; align-items: center; justify-content: center; }
 
   .logo {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 13px;
     font-weight: 500;
     color: var(--accent);
@@ -83,7 +182,7 @@
     padding: 6px 12px;
     border-radius: var(--radius);
     font-size: 12px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-sans);
     font-weight: 500;
     cursor: pointer;
     transition: color .15s, background .15s;
@@ -109,7 +208,7 @@
   .week-nav button:hover { background: var(--border); }
 
   #weekLabel {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 12px;
     min-width: 180px;
     text-align: center;
@@ -121,7 +220,7 @@
     border-color: var(--accent) !important;
     color: var(--accent) !important;
     font-size: 11px !important;
-    font-family: 'DM Sans', sans-serif !important;
+    font-family: var(--font-sans) !important;
     font-weight: 500 !important;
     width: auto !important;
     padding: 0 10px !important;
@@ -137,7 +236,7 @@
   .search-input {
     background: var(--surface2); border: 1px solid var(--border); color: var(--text);
     border-radius: var(--radius); padding: 6px 26px 6px 10px; width: 220px;
-    font-family: 'DM Sans', sans-serif; font-size: 12px; outline: none;
+    font-family: var(--font-sans); font-size: 12px; outline: none;
     transition: border-color .15s;
   }
   .search-input:focus { border-color: var(--accent); }
@@ -164,13 +263,13 @@
     color: var(--muted);
     padding: 6px 14px;
     font-size: 12px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-sans);
     font-weight: 500;
     cursor: pointer;
     transition: background .15s, color .15s;
     white-space: nowrap;
   }
-  .view-toggle button.active { background: var(--accent); color: #fff; }
+  .view-toggle button.active { background: var(--accent-btn); color: var(--on-accent); }
 
   /* Refresh button */
   .btn-refresh {
@@ -180,7 +279,7 @@
     padding: 6px 14px;
     border-radius: var(--radius);
     font-size: 12px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-sans);
     font-weight: 500;
     cursor: pointer;
     display: flex; align-items: center; gap: 6px;
@@ -204,7 +303,7 @@
   #screenList.hidden { opacity: 0; pointer-events: none; transform: translateX(-16px); }
 
   .screen-title {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 11px;
     font-weight: 500;
     color: var(--muted);
@@ -240,7 +339,7 @@
     border-radius: 50%;
     background: var(--accent-dim);
     color: var(--accent);
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 13px;
     font-weight: 500;
     display: flex; align-items: center; justify-content: center;
@@ -276,12 +375,12 @@
     transition: opacity .15s, transform .15s;
     flex-shrink: 0;
   }
-  .star-btn:hover { opacity: 1; transform: scale(1.15); color: #eab308; }
-  .star-btn.active { opacity: 1; color: #eab308; }
+  .star-btn:hover { opacity: 1; transform: scale(1.15); color: var(--star); }
+  .star-btn.active { opacity: 1; color: var(--star); }
 
   /* Section labels */
   .section-label {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 10px;
     font-weight: 500;
     color: var(--muted);
@@ -331,7 +430,7 @@
     border-radius: 50%;
     background: var(--accent-dim);
     color: var(--accent);
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 500;
     display: flex; align-items: center; justify-content: center;
@@ -349,10 +448,10 @@
   .dev-summary .wk-stat { text-align: right; padding-left: 18px; border-left: 1px solid var(--border); }
   .dev-summary .wk-stat:first-child { border-left: none; padding-left: 0; }
   .dev-summary .wk-stat .label {
-    font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: .08em;
+    font-family: var(--font-sans); font-size: 10px; letter-spacing: .08em;
     text-transform: uppercase; color: var(--muted);
   }
-  .dev-summary .wk-stat .value { font-family: 'DM Mono', monospace; font-size: 15px; font-weight: 500; }
+  .dev-summary .wk-stat .value { font-family: var(--font-sans); font-size: 15px; font-weight: 500; }
   .dev-summary .wk-bill .value    { color: var(--accent); }
   .dev-summary .wk-nonbill .value { color: var(--text); }
   .dev-summary .wk-pto .value     { color: var(--muted); }
@@ -360,17 +459,17 @@
   .dev-summary .wk-rate.rate-ok .value  { color: var(--green); }
   .dev-summary .wk-rate.rate-low .value { color: var(--red); }
   /* v1.25.1: Import week lives in the header, left of Settings */
-  .header-right .btn-import-week { font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500;
+  .header-right .btn-import-week { font-family: var(--font-sans); font-size: 12px; font-weight: 500;
     letter-spacing: 0; padding: 6px 14px; border-radius: var(--radius); }
   .dev-summary .week-total .label {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 10px;
     color: var(--muted);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
   .dev-summary .week-total .value {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 20px;
     font-weight: 500;
   }
@@ -396,7 +495,7 @@
   .cal-corner { width: 56px; flex-shrink: 0; }
   .cal-dayhead {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
-    font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .06em;
+    font-family: var(--font-sans); font-size: 11px; letter-spacing: .06em;
     text-transform: uppercase; color: var(--muted); border-left: 1px solid var(--border);
   }
   /* v1.27.0: the day's hours chip sits under the day name (replaces the heatmap row) */
@@ -404,38 +503,38 @@
   .cal-dayhead.selected { color: var(--accent); }
   /* v1.21.1: clickable day columns + hover tint (lighter than the selected-day highlight) */
   .cal-dayhead, .cal-daycol { cursor: pointer; transition: background-color .12s; }
-  .cal-dayhead.day-hover { background-color: rgba(79,142,247,.10); color: var(--text); }
+  .cal-dayhead.day-hover { background-color: var(--accent-soft2); color: var(--text); }
   .cal-dayhead.selected.day-hover { color: var(--accent); }
-  .cal-daycol.day-hover  { background-color: rgba(79,142,247,.05); }
+  .cal-daycol.day-hover  { background-color: var(--accent-soft); }
   .cal-grid { display: flex; position: relative; }
   .cal-gutter { width: 56px; flex-shrink: 0; position: relative; }
   .cal-hour {
     position: absolute; right: 6px; transform: translateY(-50%);
-    font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); white-space: nowrap;
+    font-family: var(--font-sans); font-size: 10px; color: var(--muted); white-space: nowrap;
   }
   /* NOTE: 60px/30px gridlines must match CAL_PX_PER_HOUR in JS. */
   .cal-daycol {
     flex: 1; position: relative; border-left: 1px solid var(--border);
     background-image:
       repeating-linear-gradient(to bottom, var(--border) 0, var(--border) 1px, transparent 1px, transparent 60px),
-      repeating-linear-gradient(to bottom, transparent 0, transparent 30px, rgba(255,255,255,.03) 30px, rgba(255,255,255,.03) 31px, transparent 31px, transparent 60px);
+      repeating-linear-gradient(to bottom, transparent 0, transparent 30px, var(--grid-half) 30px, var(--grid-half) 31px, transparent 31px, transparent 60px);
   }
   .cal-block {
     position: absolute; box-sizing: border-box; overflow: hidden; cursor: pointer;
     border-radius: 4px; padding: 1px 5px; font-size: 10.5px; line-height: 13px;
-    color: var(--text); border: 1px solid rgba(255,255,255,.08);
+    color: var(--text); border: 1px solid var(--block-line);
     transition: filter .12s;
   }
   .cal-block:hover { filter: brightness(1.25); z-index: 2; }
-  .cal-block.bill-yes { background: #191970; border-color: #2c2ca8; }
+  .cal-block.bill-yes { background: var(--bill-bg); border-color: var(--bill-border); color: var(--bill-text); }
   .cal-block.bill-no  { background: var(--surface2); border-color: var(--border); }
   /* v1.24.1: PTO = grey diagonal stripes; billable PTO = red stripes (flags the discrepancy) */
   .cal-block.pto {
-    background: repeating-linear-gradient(135deg, var(--surface2) 0 6px, #2b303e 6px 12px);
+    background: repeating-linear-gradient(135deg, var(--pto-a) 0 6px, var(--pto-b) 6px 12px);
     border-color: var(--border2);
   }
   .cal-block.pto-billable {
-    background: repeating-linear-gradient(135deg, rgba(239,68,68,.34) 0 6px, rgba(239,68,68,.14) 6px 12px);
+    background: repeating-linear-gradient(135deg, var(--pto-bill-a) 0 6px, var(--pto-bill-b) 6px 12px);
     border-color: var(--red);
   }
   .cal-block.overlap  { border: 1.5px solid var(--red); }
@@ -448,7 +547,7 @@
     background: none; border: 1px solid var(--border); color: var(--muted); transition: all .15s;
   }
   .cal-edit-toggle:hover { color: var(--text); border-color: var(--border2); }
-  .cal-edit-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .cal-edit-toggle.on { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent); }
   .cal-scroll.cal-editing { border-color: var(--accent); }
   .cal-resize {
     position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize;
@@ -458,55 +557,91 @@
   .cal-block.pending { z-index: 4; outline: 1.5px dashed var(--accent); outline-offset: 1px; }
   /* v1.26.0: moving blocks */
   .cal-editing .cal-block.movable { cursor: grab; user-select: none; }
-  .cal-block.moving { z-index: 6; cursor: grabbing; opacity: .9; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  .cal-block.moving { z-index: 6; cursor: grabbing; opacity: .9; box-shadow: var(--shadow-md); }
   .cal-block.move-blocked { outline: 2px solid var(--red); outline-offset: 1px; }
   /* v1.28.0: a staged change that overlaps: red bar, ✓ disabled */
   .cal-pend.blocked { border-color: var(--red); color: var(--red); }
   .cal-pend-okwrap { display: inline-flex; }
+  /* v1.30.0: Save all bar + discard confirm */
+  .cal-savebar {
+    flex: none; display: flex; align-items: center; gap: 10px; margin-bottom: 6px;
+    padding: 6px 10px; border: 1px solid var(--accent); border-radius: var(--radius);
+    background: var(--accent-soft); font-size: 12px;
+  }
+  .csb-count { font-family: var(--font-sans); color: var(--accent); }
+  .csb-msg { flex: 1; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .csb-msg.bad { color: var(--red); }
+  .csb-okwrap { display: inline-flex; }
+  .csb-save {
+    background: var(--accent-btn); color: var(--on-accent); border: none; border-radius: 5px; padding: 4px 12px;
+    font-family: var(--font-sans); font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .csb-save:disabled { opacity: .4; cursor: default; }
+  .csb-discard {
+    background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 5px; padding: 4px 10px;
+    font-family: var(--font-sans); font-size: 12px; cursor: pointer;
+  }
+  .csb-discard:disabled { opacity: .4; cursor: default; }
+  #calConfirm { z-index: 700; }
+  .cc-dialog {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+    width: 100%; max-width: 380px; box-shadow: var(--shadow-lg);
+  }
+  .cc-title { font-weight: 600; margin-bottom: 6px; }
+  .cc-text { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+  .cc-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .cc-keep {
+    background: none; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 6px 12px;
+    font-family: var(--font-sans); font-size: 12.5px; cursor: pointer;
+  }
+  .cc-discard {
+    background: var(--red); color: var(--bg); border: none; border-radius: 6px; padding: 6px 12px;
+    font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; cursor: pointer;
+  }
   /* v1.28.0: New entry selection / draft */
   .cal-newsel {
     position: absolute; left: 2px; right: 2px; z-index: 5; pointer-events: none; overflow: hidden;
-    border: 1.5px dashed var(--accent); border-radius: 4px; background: rgba(79,142,247,.16);
-    font-family: 'DM Mono', monospace; font-size: 10.5px; line-height: 1.3; color: var(--accent); padding: 1px 5px; white-space: normal;
+    border: 1.5px dashed var(--accent); border-radius: 4px; background: var(--accent-soft2);
+    font-family: var(--font-sans); font-size: 10.5px; line-height: 1.3; color: var(--accent); padding: 1px 5px; white-space: normal;
   }
-  .cal-newsel.blocked { border-color: var(--red); background: rgba(239,68,68,.16); color: var(--red); }
+  .cal-newsel.blocked { border-color: var(--red); background: var(--red-soft); color: var(--red); }
   .cal-editing .cal-daycol { cursor: crosshair; }
   .cal-editing .cal-block { cursor: pointer; }
   .cal-editing .cal-block.movable { cursor: grab; }
   .nf-card {
     margin: 12px 16px; padding: 12px 14px; border: 1px dashed var(--accent); border-radius: var(--radius);
-    background: rgba(79,142,247,.05); display: flex; flex-direction: column; gap: 8px;
+    background: var(--accent-soft); display: flex; flex-direction: column; gap: 8px;
   }
   .nf-head { display: flex; align-items: baseline; justify-content: space-between; }
-  .nf-title { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
-  .nf-day { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); }
+  .nf-title { font-family: var(--font-sans); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .nf-day { font-family: var(--font-sans); font-size: 11px; color: var(--muted); }
   .nf-card .te-input {
     background: var(--surface2); border: 1px solid var(--border); color: var(--text);
-    border-radius: 5px; padding: 4px 6px; font-family: 'DM Mono', monospace; font-size: 12px; color-scheme: dark;
+    border-radius: 5px; padding: 4px 6px; font-family: var(--font-sans); font-size: 12px; color-scheme: dark;
   }
   .nf-card .te-input:focus { outline: none; border-color: var(--accent); }
-  .nf-card .te-dash, .nf-card .te-dur { color: var(--muted); font-family: 'DM Mono', monospace; font-size: 12px; }
+  .nf-card .te-dash, .nf-card .te-dur { color: var(--muted); font-family: var(--font-sans); font-size: 12px; }
   .nf-card .csv-ticket-input { width: 130px; }
   .nf-task { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
   .nf-task.bad { color: var(--red); }
   .nf-card .tag-dd { flex: 1; }
   .nf-actions { display: flex; align-items: center; gap: 8px; }
   .nf-create {
-    background: var(--accent); color: #fff; border: none; border-radius: 5px; padding: 5px 14px;
-    font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; cursor: pointer;
+    background: var(--accent-btn); color: var(--on-accent); border: none; border-radius: 5px; padding: 5px 14px;
+    font-family: var(--font-sans); font-size: 12px; font-weight: 500; cursor: pointer;
   }
   .nf-create:disabled { opacity: .4; cursor: default; }
   .nf-cancel {
     background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 5px; padding: 5px 12px;
-    font-family: 'DM Sans', sans-serif; font-size: 12px; cursor: pointer;
+    font-family: var(--font-sans); font-size: 12px; cursor: pointer;
   }
   .nf-msg { font-size: 11.5px; color: var(--muted); }
   .nf-msg.err { color: var(--red); }
   .cal-pend {
     position: absolute; z-index: 5; display: flex; align-items: center; gap: 4px; white-space: nowrap;
     background: var(--surface); border: 1px solid var(--accent); border-radius: 5px; padding: 2px 4px;
-    font-family: 'DM Mono', monospace; font-size: 10.5px; color: var(--text);
-    box-shadow: 0 2px 8px rgba(0,0,0,.35); cursor: default;
+    font-family: var(--font-sans); font-size: 10.5px; color: var(--text);
+    box-shadow: var(--shadow-sm); cursor: default;
   }
   .cal-pend.dragging { pointer-events: none; padding: 2px 6px; }
   .cal-pend button {
@@ -516,14 +651,14 @@
   .cal-pend .cal-pend-ok:hover { border-color: var(--green); color: var(--green); }
   .cal-pend .cal-pend-cancel:hover { border-color: var(--red); color: var(--red); }
   .cal-pend button:disabled { opacity: .4; pointer-events: none; }
-  .cal-block-time  { font-family: 'DM Mono', monospace; font-size: 9.5px; color: var(--muted);
+  .cal-block-time  { font-family: var(--font-sans); font-size: 9.5px; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   table { width: 100%; border-collapse: separate; border-spacing: 0; }
   /* v1.21.0: equal day columns; lead/trail spacers sized by JS to the calendar */
 
   thead th {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 11px;
     font-weight: 500;
     color: var(--muted);
@@ -552,7 +687,7 @@
   }
 
   .hour-cell {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 500;
     border-radius: 6px;
@@ -608,7 +743,7 @@
   .entry-aux.search-hidden { display: none; }
   .panel-search-status {
     padding: 8px 20px; font-size: 12px; color: var(--muted);
-    border-bottom: 1px solid var(--border); font-family: 'DM Mono', monospace;
+    border-bottom: 1px solid var(--border); font-family: var(--font-sans);
   }
   .panel-search-status.hidden { display: none; }
   .psf-showall {
@@ -626,14 +761,14 @@
     position: sticky; top: 0; z-index: 1;
   }
   .day-label {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 11px; font-weight: 500;
     color: var(--muted);
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
   .day-total {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 11px;
     padding: 2px 8px;
     border-radius: 4px;
@@ -652,7 +787,7 @@
   .entry-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
 
   .task-id {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 10px; color: var(--accent);
     background: var(--accent-dim);
     padding: 2px 6px; border-radius: 4px;
@@ -660,11 +795,11 @@
     text-decoration: none; cursor: pointer;
     transition: background .15s, color .15s;
   }
-  .task-id:hover { background: var(--accent); color: #fff; }
+  .task-id:hover { background: var(--accent-btn); color: var(--on-accent); }
   .task-name { font-size: 13px; font-weight: 500; }
 
   .entry-duration {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 12px; font-weight: 500;
     white-space: nowrap; padding-top: 2px;
     text-align: right;
@@ -678,17 +813,17 @@
   .entry-duration.time-editable:hover { background: var(--surface2); }
   .time-edit-panel .te-input {
     background: var(--surface2); border: 1px solid var(--border); color: var(--text);
-    border-radius: 5px; padding: 4px 6px; font-family: 'DM Mono', monospace; font-size: 12px;
+    border-radius: 5px; padding: 4px 6px; font-family: var(--font-sans); font-size: 12px;
     color-scheme: dark;
   }
   .time-edit-panel .te-input:focus { outline: none; border-color: var(--accent); }
   .time-edit-panel .te-dash { color: var(--muted); }
-  .time-edit-panel .te-dur { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); }
+  .time-edit-panel .te-dur { font-family: var(--font-sans); font-size: 12px; color: var(--muted); }
   .time-edit-panel .te-btn {
     width: 28px; height: 28px; border-radius: 5px; cursor: pointer; font-size: 14px; line-height: 1;
     background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
   }
-  .time-edit-panel .te-ok:hover { border-color: var(--green, #22c55e); color: var(--green, #22c55e); }
+  .time-edit-panel .te-ok:hover { border-color: var(--green); color: var(--green); }
   .time-edit-panel .te-cancel:hover { border-color: var(--red); color: var(--red); }
   .time-edit-panel .te-btn:disabled { opacity: .4; pointer-events: none; }
   .time-edit-panel .te-msg { font-size: 11.5px; color: var(--muted); min-height: 0; }
@@ -707,7 +842,7 @@
 
   .field-input {
     background: var(--surface2); border: 1px solid var(--border);
-    color: var(--text); font-family: 'DM Sans', sans-serif;
+    color: var(--text); font-family: var(--font-sans);
     font-size: 12px; padding: 4px 8px;
     border-radius: 5px; flex: 1;
     transition: border-color .15s; resize: none;
@@ -729,24 +864,24 @@
   .tag-dd-toggle.dirty { border-color: var(--yellow); }
   .tag-dd-chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
   .tag-chip {
-    font-family: 'DM Mono', monospace; font-size: 10px; font-weight: 500;
+    font-family: var(--font-sans); font-size: 10px; font-weight: 500;
     color: var(--accent); background: var(--accent-dim);
     padding: 1px 7px; border-radius: 3px; white-space: nowrap; line-height: 1.5;
   }
-  .tag-chip.foreign { color: var(--yellow); background: rgba(234,179,8,.12); }
+  .tag-chip.foreign { color: var(--yellow); background: var(--yellow-soft); }
   .tag-dd-placeholder { font-size: 11px; color: var(--muted); }
   .tag-dd-arrow { font-size: 10px; color: var(--muted); flex-shrink: 0; }
   .tag-dd-menu {
     display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0;
     background: var(--surface); border: 1px solid var(--border2);
     border-radius: var(--radius); z-index: 20; max-height: 200px; overflow-y: auto;
-    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    box-shadow: var(--shadow-md);
   }
   .tag-dd-menu.open { display: block; }
   .tag-dd-opt {
     display: flex; align-items: center; gap: 8px;
     padding: 7px 10px; cursor: pointer; font-size: 11px;
-    font-family: 'DM Mono', monospace; transition: background .1s;
+    font-family: var(--font-sans); transition: background .1s;
   }
   .tag-dd-opt:hover { background: var(--surface2); }
   .tag-dd-opt.selected { color: var(--accent); }
@@ -785,8 +920,8 @@
   .entry-actions-left { display: flex; align-items: center; gap: 8px; }
 
   .btn-save {
-    background: var(--accent); border: none; color: #fff;
-    font-size: 11px; font-family: 'DM Sans', sans-serif;
+    background: var(--accent-btn); border: none; color: var(--on-accent);
+    font-size: 11px; font-family: var(--font-sans);
     font-weight: 600; padding: 5px 12px;
     border-radius: 5px; cursor: pointer;
     opacity: .4; pointer-events: none;
@@ -794,10 +929,10 @@
     letter-spacing: 0.03em;
   }
   .btn-save.enabled { opacity: 1; pointer-events: auto; }
-  .btn-save.enabled:hover { background: #3a7be0; }
+  .btn-save.enabled:hover { background: var(--accent-btn-hover); }
   .btn-save.saving { opacity: .6; pointer-events: none; }
 
-  .save-status { font-size: 11px; font-family: 'DM Mono', monospace; display: none; }
+  .save-status { font-size: 11px; font-family: var(--font-sans); display: none; }
   .save-status.ok  { color: var(--green); display: inline; }
   .save-status.err { color: var(--red);   display: inline; }
 
@@ -811,7 +946,7 @@
     display: flex; flex-direction: column; gap: 8px;
   }
   .split-panel .split-title {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 10px; font-weight: 500;
     color: var(--accent); letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -827,12 +962,12 @@
   .split-panel input[type="text"],
   .split-panel textarea {
     background: var(--surface2); border: 1px solid var(--border);
-    color: var(--text); font-family: 'DM Sans', sans-serif;
+    color: var(--text); font-family: var(--font-sans);
     font-size: 12px; padding: 5px 8px;
     border-radius: 5px; flex: 1;
     transition: border-color .15s;
   }
-  .split-panel select { font-family: 'DM Mono', monospace; font-size: 11px; cursor: pointer; }
+  .split-panel select { font-family: var(--font-sans); font-size: 11px; cursor: pointer; }
   .split-panel select:focus,
   .split-panel input:focus,
   .split-panel textarea:focus { outline: none; border-color: var(--accent); }
@@ -840,15 +975,15 @@
   .split-panel .task-input-wrap {
     display: flex; align-items: center; gap: 6px; flex: 1;
   }
-  .split-panel .task-input-wrap input { flex: 1; font-family: 'DM Mono', monospace; font-size: 11px; }
+  .split-panel .task-input-wrap input { flex: 1; font-family: var(--font-sans); font-size: 11px; }
   .split-panel .btn-lookup {
     background: var(--accent-dim); border: 1px solid var(--accent);
-    color: var(--accent); font-size: 11px; font-family: 'DM Sans', sans-serif;
+    color: var(--accent); font-size: 11px; font-family: var(--font-sans);
     font-weight: 500; padding: 5px 10px;
     border-radius: 5px; cursor: pointer; white-space: nowrap;
     transition: background .15s;
   }
-  .split-panel .btn-lookup:hover { background: var(--accent); color: #fff; }
+  .split-panel .btn-lookup:hover { background: var(--accent-btn); color: var(--on-accent); }
   .split-panel .btn-lookup:disabled { opacity: .4; pointer-events: none; }
   .split-panel .resolved-task {
     font-size: 11px; color: var(--green); margin-top: -2px;
@@ -861,8 +996,8 @@
   .split-panel .resolve-err { font-size: 11px; color: var(--red); margin-top: -2px; }
   .split-actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
   .btn-split-save {
-    background: var(--green); border: none; color: #fff;
-    font-size: 11px; font-family: 'DM Sans', sans-serif;
+    background: var(--green); border: none; color: var(--bg);
+    font-size: 11px; font-family: var(--font-sans);
     font-weight: 600; padding: 5px 14px;
     border-radius: 5px; cursor: pointer;
     transition: opacity .15s; letter-spacing: 0.03em;
@@ -871,19 +1006,19 @@
   .btn-split-save:hover:not(:disabled) { opacity: .85; }
   .btn-split-cancel {
     background: transparent; border: 1px solid var(--border);
-    color: var(--muted); font-size: 11px; font-family: 'DM Sans', sans-serif;
+    color: var(--muted); font-size: 11px; font-family: var(--font-sans);
     font-weight: 500; padding: 5px 12px;
     border-radius: 5px; cursor: pointer;
     transition: color .15s, border-color .15s;
   }
   .btn-split-cancel:hover { color: var(--text); border-color: var(--border2); }
-  .split-status { font-size: 11px; font-family: 'DM Mono', monospace; }
+  .split-status { font-size: 11px; font-family: var(--font-sans); }
   .split-status.ok  { color: var(--green); }
   .split-status.err { color: var(--red); }
 
   .btn-split {
     background: transparent; border: 1px solid var(--border);
-    color: var(--muted); font-size: 10px; font-family: 'DM Sans', sans-serif;
+    color: var(--muted); font-size: 10px; font-family: var(--font-sans);
     font-weight: 500; padding: 4px 10px;
     border-radius: 5px; cursor: pointer;
     transition: color .15s, border-color .15s, background .15s;
@@ -910,12 +1045,12 @@
 
   .btn-delete-yes {
     background: var(--red-bg); border: 1px solid var(--red);
-    color: var(--red); font-size: 11px; font-family: 'DM Sans', sans-serif;
+    color: var(--red); font-size: 11px; font-family: var(--font-sans);
     font-weight: 600; padding: 3px 10px;
     border-radius: 5px; cursor: pointer;
     transition: background .15s; white-space: nowrap;
   }
-  .btn-delete-yes:hover { background: var(--red); color: #fff; }
+  .btn-delete-yes:hover { background: var(--red); color: var(--bg); }
 
   .btn-delete-no {
     background: none; border: none;
@@ -928,7 +1063,7 @@
   /* ── Loading overlay ──────────────────────────────────────── */
   #loading {
     position: fixed; inset: 0;
-    background: rgba(15,17,23,.85);
+    background: var(--scrim);
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
     z-index: 100; gap: 16px;
@@ -946,7 +1081,7 @@
   @keyframes spin { to { transform: rotate(360deg); } }
 
   .loading-text {
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
     font-size: 12px; color: var(--muted);
     letter-spacing: 0.04em;
   }
@@ -980,7 +1115,7 @@
   /* v1.28.1: version tag; turns red when Code.gs and Index.html differ */
   #appVersion {
     position: fixed; right: 8px; bottom: 4px; z-index: 150; pointer-events: none;
-    font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); opacity: .7;
+    font-family: var(--font-sans); font-size: 10px; color: var(--muted); opacity: .7;
   }
   #appVersion.mismatch { color: var(--red); opacity: 1; pointer-events: auto; cursor: help; }
 
@@ -991,15 +1126,15 @@
   /* ── CSV Import ────────────────────────────────────────────── */
   .btn-import {
     background: var(--accent-dim); border: 1px solid var(--accent);
-    color: var(--accent); font-family: 'DM Mono', monospace;
+    color: var(--accent); font-family: var(--font-sans);
     font-size: 11px; letter-spacing: .04em; padding: 5px 10px;
     border-radius: 6px; cursor: pointer; transition: all .15s; white-space: nowrap;
   }
-  .btn-import:hover { background: var(--accent); color: #fff; }
+  .btn-import:hover { background: var(--accent-btn); color: var(--on-accent); }
 
   .import-modal {
     position: fixed; inset: 0; z-index: 300;
-    background: rgba(0,0,0,.62);
+    background: var(--overlay);
     display: flex; align-items: center; justify-content: center; padding: 32px;
   }
   .import-modal.hidden { display: none; }
@@ -1009,15 +1144,15 @@
     background: var(--surface); border: 1px solid var(--border);
     border-radius: 12px; width: 100%; max-width: 1280px; max-height: 88vh;
     display: flex; flex-direction: column; overflow: hidden;
-    box-shadow: 0 24px 64px rgba(0,0,0,.5);
+    box-shadow: var(--shadow-lg);
   }
   .import-lock {
     position: absolute; inset: 0; z-index: 500;
-    background: rgba(15,17,23,.72); backdrop-filter: blur(1px);
+    background: var(--scrim); backdrop-filter: blur(1px);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   }
   .import-lock.hidden { display: none; }
-  .import-lock-text { font-size: 13px; color: var(--text); font-family: 'DM Mono', monospace; }
+  .import-lock-text { font-size: 13px; color: var(--text); font-family: var(--font-sans); }
   .import-head {
     padding: 16px 20px; border-bottom: 1px solid var(--border);
     display: flex; align-items: center; gap: 12px; flex-shrink: 0;
@@ -1038,23 +1173,23 @@
   }
   .settings-tab {
     background: none; border: none; border-bottom: 2px solid transparent;
-    color: var(--muted); font-family: 'DM Sans', sans-serif; font-size: 13px;
+    color: var(--muted); font-family: var(--font-sans); font-size: 13px;
     font-weight: 500; padding: 8px 14px; cursor: pointer; transition: color .15s, border-color .15s;
   }
   .settings-tab:hover { color: var(--text); }
   .settings-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
   .set-table td { vertical-align: middle; }
-  .set-tagname { font-family: 'DM Mono', monospace; color: var(--text); white-space: nowrap; }
+  .set-tagname { font-family: var(--font-sans); color: var(--text); white-space: nowrap; }
   .set-display-input, .set-rule-kw, .set-rule-ticket {
     width: 100%; background: var(--surface2); border: 1px solid var(--border);
     color: var(--text); border-radius: 5px; padding: 5px 8px;
-    font-family: 'DM Sans', sans-serif; font-size: 12.5px;
+    font-family: var(--font-sans); font-size: 12.5px;
   }
-  .set-rule-ticket { font-family: 'DM Mono', monospace; }
+  .set-rule-ticket { font-family: var(--font-sans); }
   .set-rule-tag, .set-rule-bill {
     width: 100%; background: var(--surface2); border: 1px solid var(--border);
     color: var(--text); border-radius: 5px; padding: 5px 8px; font-size: 12.5px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-sans);
   }
   .set-rule-del {
     background: none; border: 1px solid var(--border); color: var(--muted);
@@ -1062,13 +1197,13 @@
   }
   .set-rule-del:hover { border-color: var(--red); color: var(--red); }
   .import-overlimit-note {
-    color: var(--yellow); background: rgba(255,193,7,.08);
-    border: 1px solid rgba(255,193,7,.35); border-radius: 6px;
+    color: var(--yellow); background: var(--yellow-soft);
+    border: 1px solid var(--yellow); border-radius: 6px;
     padding: 8px 12px; font-size: 12.5px; line-height: 1.55; margin-bottom: 12px;
   }
   .import-overlimit-note strong { color: var(--text); }
   .import-hint code { color: var(--text); background: var(--surface2);
-    padding: 1px 5px; border-radius: 4px; font-family: 'DM Mono', monospace; font-size: 11.5px; }
+    padding: 1px 5px; border-radius: 4px; font-family: var(--font-sans); font-size: 11.5px; }
   .import-error { color: var(--red); font-size: 13px; white-space: pre-wrap; line-height: 1.6; }
 
   .csv-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -1082,29 +1217,29 @@
   .csv-row.blocked { opacity: .55; }
   .csv-row.excluded { opacity: .8; }
   /* Billable vs non-billable row tint (composes under .blocked/.excluded opacity). */
-  .csv-row.bill-yes td { background: #191970; }
+  .csv-row.bill-yes td { background: var(--accent-soft2); }
   .csv-row.bill-no  td { background: var(--surface2); }
   .csv-selectall { cursor: pointer; }
-  .csv-time { font-family: 'DM Mono', monospace; color: var(--muted); white-space: nowrap; }
-  .csv-day  { font-family: 'DM Mono', monospace; color: var(--muted); white-space: nowrap; font-size: 11px; }
+  .csv-time { font-family: var(--font-sans); color: var(--muted); white-space: nowrap; }
+  .csv-day  { font-family: var(--font-sans); color: var(--muted); white-space: nowrap; font-size: 11px; }
   /* Day-group header rows in the week import */
   .csv-day-group { cursor: pointer; user-select: none; }
   .csv-day-group td {
     background: var(--surface2); padding: 7px 8px;
     border-bottom: 1px solid var(--border); border-top: 1px solid var(--border);
   }
-  .csv-day-group:hover td { background: var(--surface3, #1a1f2b); }
+  .csv-day-group:hover td { background: var(--surface3); }
   .csv-day-caret { display: inline-block; width: 14px; color: var(--muted); font-size: 10px; }
   .csv-day-name { font-weight: 600; color: var(--text); letter-spacing: .02em; }
   .csv-day-tally { margin-left: 10px; color: var(--muted); font-size: 11px;
-    font-family: 'DM Mono', monospace; }
+    font-family: var(--font-sans); }
   .csv-row.day-collapsed { display: none; }
   .csv-title-input, .csv-ticket-input {
     background: var(--surface2); border: 1px solid var(--border); color: var(--text);
     border-radius: 5px; padding: 4px 6px; font-size: 12.5px; width: 100%;
     font-family: inherit;
   }
-  .csv-ticket-input { font-family: 'DM Mono', monospace; width: 90px; }
+  .csv-ticket-input { font-family: var(--font-sans); width: 90px; }
   .csv-ticket-input.invalid { border-color: var(--red); }
   .csv-ticket-combo { position: relative; }
   .csv-ticket-dd {
@@ -1113,7 +1248,7 @@
     list-style: none; margin: 0; padding: 4px;
     background: var(--surface); border: 1px solid var(--border2);
     border-radius: var(--radius); z-index: 450;
-    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    box-shadow: var(--shadow-md);
   }
   .csv-ticket-dd.open { display: block; }
   .csv-ticket-opt {
@@ -1125,20 +1260,20 @@
   .csv-ticket-opt.loading:hover, .csv-ticket-opt.empty:hover { background: transparent; }
   .csv-ticket-head {
     padding: 4px 8px 6px; margin-bottom: 2px; border-bottom: 1px solid var(--border);
-    font-size: 10.5px; color: var(--muted); font-family: 'DM Mono', monospace; list-style: none;
+    font-size: 10.5px; color: var(--muted); font-family: var(--font-sans); list-style: none;
   }
   .csv-ticket-refresh {
     display: flex; align-items: center; justify-content: space-between;
     padding: 4px 8px 6px; margin-bottom: 2px; border-bottom: 1px solid var(--border);
-    font-size: 10.5px; color: var(--muted); font-family: 'DM Mono', monospace;
+    font-size: 10.5px; color: var(--muted); font-family: var(--font-sans);
   }
   .csv-ticket-refresh-btn {
     background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
     border-radius: 4px; padding: 2px 7px; font-size: 10.5px; cursor: pointer;
-    font-family: 'DM Mono', monospace;
+    font-family: var(--font-sans);
   }
   .csv-ticket-refresh-btn:hover { color: var(--accent); border-color: var(--accent); }
-  .csv-ticket-opt-id { font-family: 'DM Mono', monospace; color: var(--accent); font-size: 11.5px; white-space: nowrap; }
+  .csv-ticket-opt-id { font-family: var(--font-sans); color: var(--accent); font-size: 11.5px; white-space: nowrap; }
   .csv-ticket-opt-name { color: var(--text); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .csv-tag-cell.tag-disabled { opacity: .4; pointer-events: none; }
   .csv-task-cell { max-width: 180px; }
@@ -1147,7 +1282,7 @@
   .csv-task.pending { opacity: .5; font-style: italic; }
   .csv-task.notfound { color: var(--red); }
   .csv-badge {
-    display: inline-block; font-size: 10px; font-family: 'DM Mono', monospace;
+    display: inline-block; font-size: 10px; font-family: var(--font-sans);
     padding: 1px 6px; border-radius: 4px; white-space: nowrap; margin-left: 4px;
   }
   .csv-badge.existing { color: var(--yellow); background: var(--yellow-bg); border: 1px solid var(--yellow); }
@@ -1163,7 +1298,7 @@
   }
   .import-summary { font-size: 13px; color: var(--muted); margin-right: auto; }
   .btn-do-import {
-    background: var(--accent); border: 1px solid var(--accent); color: #fff;
+    background: var(--accent-btn); border: 1px solid var(--accent-btn); color: var(--on-accent);
     font-size: 13px; font-weight: 600; padding: 8px 18px; border-radius: 7px; cursor: pointer;
   }
   .btn-do-import:disabled { opacity: .4; cursor: not-allowed; }
@@ -1172,6 +1307,92 @@
     font-size: 13px; padding: 8px 16px; border-radius: 7px; cursor: pointer;
   }
   .btn-import-cancel:hover { color: var(--text); }
+
+  /* ═══ v2.0.0 appearance — Curotec Design System, "calm layout + solid blocks" ═══
+     Overrides the older rules above; colours come only from the theme tokens. */
+  body { font-family: var(--font-sans); color: var(--text-body); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  header { background: var(--bg); border-bottom-color: var(--border); }
+  .logo { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 15px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+  .logo-mark { width: 27px; height: 17px; flex-shrink: 0; }
+  #btnBack, .btn-refresh, .week-nav button {
+    background: var(--surface); border: 1px solid var(--border2); color: var(--text);
+    border-radius: var(--radius); font-weight: 600;
+  }
+  #btnBack:hover, .btn-refresh:hover, .week-nav button:hover { background: var(--surface2); color: var(--text); }
+  #weekLabel { font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
+  .btn-today { background: var(--surface) !important; border-color: var(--border2) !important; color: var(--text) !important; font-size: 12px !important; font-weight: 600 !important; letter-spacing: 0; }
+  .btn-import { border-radius: var(--radius); font-weight: 600; }
+  .header-right .btn-import-week { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent); font-weight: 600; }
+  .header-right .btn-import-week:hover { background: var(--accent-btn-hover); border-color: var(--accent-btn-hover); }
+  .search-input { background: var(--surface); border-color: var(--border2); color: var(--text); border-radius: var(--radius); font-size: 13px; padding: 7px 26px 7px 11px; }
+  .search-input:focus { border-color: var(--accent-btn); box-shadow: 0 0 0 3px var(--accent-soft2); }
+  .view-toggle { border-radius: 999px; padding: 3px; background: var(--surface2); border-color: var(--border); }
+  .view-toggle button { border-radius: 999px; font-weight: 600; padding: 5px 14px; }
+  .view-toggle button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  /* toggles: the design system's gradient when on */
+  .toggle input:checked ~ .toggle-track { background: linear-gradient(120deg, #2a55ee 0%, #1fd3da 100%); }
+  .theme-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
+  .theme-switch .toggle input { display: block; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+  .theme-switch .toggle input:focus-visible ~ .toggle-track { box-shadow: 0 0 0 3px var(--accent-soft2); }
+
+  /* developer list */
+  #screenList { background: var(--bg); padding: 28px 32px; }
+  .screen-title, .section-label { font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+  .dev-grid { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .dev-card { background: var(--surface); border: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm), var(--ring); padding: 16px; }
+  .dev-card:hover { background: var(--surface); box-shadow: var(--shadow-md), var(--ring); transform: translateY(-2px); }
+  .dev-card .avatar, .dev-summary .avatar { background: linear-gradient(135deg, #2a55ee 0%, #1fd3da 100%); color: #ffffff; font-weight: 700; }
+  .dev-info .name { font-size: 15px; font-weight: 700; color: var(--text); }
+  .dev-info .email { font-size: 12px; }
+  .star-btn { color: var(--muted); }
+
+  /* week screen: flat summary, big numbers without boxes */
+  #overview { background: var(--bg); padding: 24px 32px; }
+  .dev-summary { background: none; border: none; border-radius: 0; border-bottom: 1px solid var(--border); padding: 2px 0 20px; margin-bottom: 20px; gap: 16px; }
+  .dev-summary .avatar { width: 48px; height: 48px; font-size: 15px; }
+  .dev-summary .name { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+  .dev-summary .email { font-size: 13px; }
+  .dev-summary .wk-stats { gap: 36px; }
+  .dev-summary .wk-stat { border-left: none; padding-left: 0; text-align: left; }
+  .dev-summary .wk-stat .label, .dev-summary .week-total .label { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .dev-summary .wk-stat .value, .dev-summary .week-total .value { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+  .dev-summary .wk-bill .value, .dev-summary .wk-nonbill .value, .dev-summary .wk-pto .value { color: var(--text); }
+  .dev-summary .week-total { margin-left: 36px; text-align: left; }
+  .dev-summary .week-total .value.cell-green, .dev-summary .week-total .value.cell-yellow,
+  .dev-summary .week-total .value.cell-red, .dev-summary .week-total .value.cell-gray { background: none; padding: 0; }
+
+  /* calendar */
+  .cal-scroll { border-radius: var(--radius-lg); border-color: var(--border); background: var(--surface); }
+  .cal-scroll.cal-editing { border-color: var(--accent-btn); box-shadow: 0 0 0 3px var(--accent-soft2); }
+  .cal-head { background: var(--surface); }
+  .cal-dayhead { font-size: 12.5px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text); gap: 6px; }
+  .cal-dayhead.selected { color: var(--accent); background-color: var(--accent-soft2); }
+  .cal-hour { font-size: 11px; }
+  .hour-cell { border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .cal-block { border-radius: 6px; padding: 2px 6px; font-size: 11px; line-height: 14px; font-weight: 600; }
+  .cal-block:hover { filter: brightness(1.06); box-shadow: var(--shadow-sm); }
+  .cal-block.bill-no { background: var(--nonbill-bg); border-color: var(--nonbill-border); color: var(--nonbill-text); }
+  .cal-block.pto, .cal-block.pto-billable { color: var(--pto-text); }
+  .cal-block-time { font-size: 10.5px; font-weight: 500; color: inherit; opacity: .8; }
+  .cal-edit-toggle { width: 30px; height: 28px; border-radius: var(--radius); border-color: var(--border2); color: var(--text); background: var(--surface2); }
+
+  /* day panel: cards on a subtle background, a thin stripe says billable */
+  #panel { background: var(--bg-subtle); border-left-color: var(--border); }
+  .panel-header { background: var(--surface); }
+  #panelDayLabel { font-size: 16px !important; font-weight: 800; letter-spacing: -0.02em; color: var(--text) !important; }
+  .panel-body { padding: 12px 14px; }
+  .entry-row { background: var(--surface); border-bottom: none; border-radius: 14px; box-shadow: var(--shadow-sm), var(--ring); margin-bottom: 10px; padding: 12px 14px 12px 16px; }
+  .entry-row.is-bill    { box-shadow: inset 3px 0 0 var(--bill-bg), var(--shadow-sm), var(--ring); }
+  .entry-row.is-nonbill { box-shadow: inset 3px 0 0 var(--nonbill-border), var(--shadow-sm), var(--ring); }
+  .task-id { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 7px; }
+  .task-name { font-weight: 600; color: var(--text); }
+  .field-input { background: var(--bg); border-color: var(--border2); border-radius: var(--radius); font-size: 13px; padding: 6px 9px; }
+  .field-input:focus { border-color: var(--accent-btn); box-shadow: 0 0 0 3px var(--accent-soft2); }
+  .btn-save { border-radius: var(--radius); font-size: 12px; font-weight: 600; }
+
+  /* dialogs, toast */
+  .import-dialog, .cc-dialog { border-radius: var(--radius-lg); }
+  #toast { background: var(--surface); border-color: var(--border2); box-shadow: var(--shadow-md); border-radius: 12px; }
 </style>
 </head>
 <body>
@@ -1181,7 +1402,7 @@
   <!-- Header -->
   <header>
     <div class="header-left">
-      <span class="logo">CU / TIME</span>
+      <span class="logo"><svg class="logo-mark" viewBox="0 0 1080 664" aria-hidden="true"><path fill="currentColor" d="M584.906 664H292.666C242.645 664 203.803 659.526 176.139 650.577C114.561 630.688 68.8026 590.011 38.8659 528.544C12.9553 475.98 0 412.527 0 338.179C0 223.536 21.9789 137.683 65.9368 80.6205C114.111 18.4682 190.919 0 296.289 0H1080V103.706H298.989C237.032 103.706 193.974 128.709 169.816 178.715C153 214.562 144.568 269.659 144.521 344.005C144.521 411.912 154.16 460.923 173.44 491.039C196.319 527.551 238.169 545.804 298.989 545.804H584.906V664Z"></path></svg><span class="logo-text">Time by Developer</span></span>
       <div class="divider-v"></div>
       <button id="btnBack" onclick="goToList()">← Back</button>
     </div>
@@ -1191,7 +1412,7 @@
         <button id="btnPrev">&#8249;</button>
         <span id="weekLabel">—</span>
         <button id="btnNext">&#8250;</button>
-        <button class="btn-today" id="btnToday">TODAY</button>
+        <button class="btn-today" id="btnToday">Today</button>
       </div>
     </div>
 
@@ -1205,6 +1426,10 @@
         <button id="btnAll"  class="active" onclick="setView('all')">All</button>
         <button id="btnFavs"             onclick="setView('favs')">⭐ Favorites</button>
       </div>
+      <label class="theme-switch" title="Dark theme (saved for you)">
+        <span>Dark</span>
+        <span class="toggle"><input type="checkbox" id="themeToggle" aria-label="Dark theme"><span class="toggle-track"></span><span class="toggle-thumb"></span></span>
+      </label>
       <button class="btn-import btn-import-week hidden" id="btnImportWeek"
         onclick="openWeekImportPicker()" title="Import a whole week from CSV">⬆ Import week</button>
       <button class="btn-refresh btn-settings hidden" id="btnSettings" onclick="openSettings()" title="Settings">
@@ -1233,7 +1458,7 @@
       <div id="panel">
         <div class="panel-inner">
           <div class="panel-header">
-            <span id="panelDayLabel" style="font-family:'DM Mono',monospace;font-size:12px;color:var(--muted)"></span>
+            <span id="panelDayLabel" style="font-family:var(--font-sans);font-size:12px;color:var(--muted)"></span>
             <div class="panel-search" id="panelSearch">
               <input type="text" class="search-input" id="panelSearchInput"
                 placeholder="Search entries…" autocomplete="off" spellcheck="false" />
@@ -1331,10 +1556,10 @@ const state = {
 // ── Boot ───────────────────────────────────────────────────────
 document.getElementById('btnPrev').addEventListener('click', () => shiftWeek(-1));
 document.getElementById('btnNext').addEventListener('click', () => shiftWeek(+1));
-document.getElementById('btnToday').addEventListener('click', () => {
+document.getElementById('btnToday').addEventListener('click', () => calGuardDiscard(() => {   // v1.30.0
   state.weekStartMs = mondayOfWeek(new Date()).getTime();
   loadDeveloperWeek();
-});
+}));
 
 loadMembers();
 google.script.run.withSuccessHandler(id => { state.teamId = id; }).getTeamId();
@@ -1342,6 +1567,8 @@ google.script.run.withSuccessHandler(ctx => {
   if (ctx && !ctx.accessDenied) {
     state.viewer = ctx;
     state.tzOffsetMin = parseOffsetMinutes(ctx.tzOffset);
+    // v2.0.0: the saved theme follows the person across computers.
+    if (typeof ctx.themePref === 'string') { applyTheme(ctx.themePref); rememberThemeLocally(ctx.themePref); }
     // If a day panel is already open, re-evaluate the import button now that
     // we know the viewer's identity (boot is async).
     if (state.selectedDayKey != null) updateImportButton();
@@ -1379,7 +1606,7 @@ function showTimeScreen() {
 }
 
 function goToList() {
-  showListScreen();
+  calGuardDiscard(showListScreen);   // v1.30.0: ask before dropping staged calendar changes
 }
 
 // ── Screen 1: Load & render members ───────────────────────────
@@ -1555,9 +1782,11 @@ function loadDeveloperWeek() {
 }
 
 function shiftWeek(delta) {
-  state.weekStartMs += delta * 7 * 24 * 60 * 60 * 1000;
-  closePanel();
-  loadDeveloperWeek();
+  calGuardDiscard(() => {   // v1.30.0: ask before dropping staged calendar changes
+    state.weekStartMs += delta * 7 * 24 * 60 * 60 * 1000;
+    closePanel();
+    loadDeveloperWeek();
+  });
 }
 
 function handleRefresh() {
@@ -1731,9 +1960,13 @@ function renderCalendar() {
   const prev = wrap.querySelector('.cal-scroll');
   const keepTop = (prev && state.calKey === key) ? prev.scrollTop : null;
   // v1.23.0: edit mode (and any staged resize) ends when the week or developer changes.
-  if (state.calKey !== key) { state.calEdit = false; state.calPending = null; state.calNew = null; }
-  const pend = state.calPending;
-  if (pend && !(data.entries || []).some(x => x.id === pend.eid)) state.calPending = null;
+  if (state.calKey !== key) { state.calEdit = false; calClearStaged(); state.calNew = null; }
+  // v1.30.0: staged changes survive reloads; drop one only if its entry is gone
+  // or its saved times already match (e.g. it was saved elsewhere).
+  calStagedIds().forEach(id => {
+    const en = (data.entries || []).find(x => x.id === id), p = state.calStaged[id];
+    if (!en || (!p.saving && p.startMs === Number(en.start) && p.endMs === Number(en.end))) delete state.calStaged[id];
+  });
 
   let gutter = '';
   for (let h = 0; h < 24; h++) {
@@ -1753,18 +1986,22 @@ function renderCalendar() {
     let pendBar = '';
     segs.forEach(sg => {
       const e = sg.entry;
-      const isPending = !!(state.calPending && state.calPending.eid === e.id && !sg.contBefore);
+      const st = sg.contBefore ? null : calGetStage(e.id);   // v1.30.0: one per block
+      const isPending = !!st;
       const dayStartMs = zoneDayStartMs(e.start);
-      const startMin = (isPending && state.calPending.startMs != null)
-        ? (state.calPending.startMs - dayStartMs) / 60000 : sg.startMin;
+      const startMin = isPending ? (st.startMs - dayStartMs) / 60000 : sg.startMin;
       const top = startMin / 60 * px;
-      const endMin = isPending ? (state.calPending.endMs - dayStartMs) / 60000 : sg.endMin;
+      const endMin = isPending ? (st.endMs - dayStartMs) / 60000 : sg.endMin;
       const h = Math.max(3, (endMin - startMin) / 60 * px);
       const resizable = editOn && !sg.running && !sg.contBefore && !sg.contAfter;
       // v1.28.0: a staged change may sit on top of another entry; that's allowed
       // while editing, but ✓ stays disabled until it's clear.
-      const pendOverlaps = isPending ? calMoveOverlaps(e, state.calPending.startMs, state.calPending.endMs) : [];
-      const w = 100 / sg.cols, left = sg.col * w;
+      const pendOverlaps = isPending ? calMoveOverlaps(e, st.startMs, st.endMs) : [];
+      let w = 100 / sg.cols, left = sg.col * w;
+      // v1.30.0: a staged block sitting on top of another is drawn on the right
+      // half of its slot, so the block underneath stays grabbable (e.g. to
+      // finish a swap).
+      if (pendOverlaps.length) { w = w / 2; left = left + w; }
       const label = (e.customId ? e.customId + ' · ' : '') + (e.description || e.taskName || '');
       const isPto = !!(data.ptoTicket && String(e.customId || '').toUpperCase() === data.ptoTicket);
       const realEnd = sg.running ? Date.now() : Number(e.end);
@@ -1784,18 +2021,27 @@ function renderCalendar() {
         ((sg.overlap && !isPending) ? ' overlap' : '') + (sg.running ? ' running' : '') + (isPending ? ' pending' : '') +
         (pendOverlaps.length ? ' move-blocked' : '') + (resizable ? ' movable' : '');
       const timeLine = h >= 36
-        ? `<div class="cal-block-time">${esc(fmtHM((isPending && state.calPending.startMs != null) ? state.calPending.startMs : e.start))} – ${esc(sg.running ? 'now' : fmtHM(isPending ? state.calPending.endMs : realEnd))}</div>` : '';
+        ? `<div class="cal-block-time">${esc(fmtHM(isPending ? st.startMs : e.start))} – ${esc(sg.running ? 'now' : fmtHM(isPending ? st.endMs : realEnd))}</div>` : '';
       blocks += `<div class="${cls}" data-day="${i}" data-eid="${esc(e.id)}" title="${esc(tip)}"
         style="top:${top}px;height:${h}px;left:calc(${left}% + 2px);width:calc(${w}% - 4px)">
         <div class="cal-block-label">${esc(label)}</div>${timeLine}${resizable ? `<div class="cal-resize" data-eid="${esc(e.id)}" title="Drag to change the end time"></div>` : ''}</div>`;
       if (isPending) {
-        const p = state.calPending;
+        // v1.30.0: each staged block has its own bar. "blocked" = overlaps where
+        // the other blocks will be after Save all. "depends" = clear only once
+        // another staged change is saved too (e.g. a swap), so this one can't
+        // be saved on its own — Save all can.
         const blocked = pendOverlaps.length > 0;
-        const why = blocked ? 'Overlaps ' + calOverlapText(pendOverlaps) + ' — move or resize it until it\'s clear' : 'Save (Enter)';
-        pendBar = `<div class="cal-pend${blocked ? ' blocked' : ''}" style="top:${top + h + 2}px;left:calc(${left}% + 2px);min-width:calc(${w}% - 4px)">
-          <span class="cal-pend-time">${blocked ? '⛔ ' : '→ '}${esc(fmtHM(p.startMs))}–${esc(fmtHM(p.endMs))}${blocked ? ' · overlaps ' + esc(calOverlapText(pendOverlaps)) : ''}</span>
-          <span class="cal-pend-okwrap" title="${esc(why)}"><button class="cal-pend-ok" type="button"${(p.saving || blocked) ? ' disabled' : ''}>✓</button></span>
-          <button class="cal-pend-cancel" type="button" title="Discard (Esc)"${p.saving ? ' disabled' : ''}>✕</button>
+        const depends = blocked ? [] : calSavedOverlaps(e, st.startMs, st.endMs);
+        const busy = st.saving || !!state.calSavingAll;
+        const why = blocked ? 'Overlaps ' + calOverlapText(pendOverlaps) + ' — move or resize it until it\'s clear'
+          : depends.length ? 'Only clear once the staged change on ' + calOverlapText(depends) + ' is saved too — use Save all'
+          : 'Save this change';
+        const icon = st.error ? '⚠ ' : blocked ? '⛔ ' : '→ ';
+        const extra = st.error ? ' · not saved' : blocked ? ' · overlaps ' + calOverlapText(pendOverlaps) : '';
+        pendBar += `<div class="cal-pend${(blocked || st.error) ? ' blocked' : ''}" data-eid="${esc(e.id)}" style="top:${top + h + 2}px;left:calc(${left}% + 2px);min-width:calc(${w}% - 4px)">
+          <span class="cal-pend-time"${st.error ? ` title="${esc('Could not save: ' + st.error)}"` : ''}>${icon}${esc(fmtHM(st.startMs))}–${esc(fmtHM(st.endMs))}${esc(extra)}</span>
+          <span class="cal-pend-okwrap" title="${esc(why)}"><button class="cal-pend-ok" type="button"${(busy || blocked || depends.length) ? ' disabled' : ''}>✓</button></span>
+          <button class="cal-pend-cancel" type="button" title="Discard this change"${busy ? ' disabled' : ''}>✕</button>
         </div>`;
       }
     });
@@ -1812,7 +2058,7 @@ function renderCalendar() {
     cols += `<div class="cal-daycol" data-day="${i}" style="height:${gridH}px">${blocks}${pendBar}${ghost}</div>`;
   });
 
-  wrap.innerHTML =
+  wrap.innerHTML = calSaveBarHtml() +
     `<div class="cal-scroll${editOn ? ' cal-editing' : ''}">
        <div class="cal-head">${head}</div>
        <div class="cal-grid">
@@ -1825,6 +2071,14 @@ function renderCalendar() {
   sc.scrollTop = (keepTop !== null) ? keepTop : CAL_VIEW_START * px;
   state.calKey = key;
 
+  // v1.30.0: Save all / Discard all bar above the grid.
+  const bar = wrap.querySelector('.cal-savebar');
+  if (bar) bar.addEventListener('click', ev => {
+    if (ev.target.closest('.csb-save')) saveAllCalStages();
+    else if (ev.target.closest('.csb-discard')) calGuardDiscard(() => renderCalendar());
+  });
+  updateNewEntryCard();   // Create waits while changes are staged
+
   // v1.21.1: a click on a block, a day header, or empty space in a day column
   // opens that day's panel (event delegation; no inline handlers).
   const dayFrom = t => {
@@ -1834,8 +2088,9 @@ function renderCalendar() {
   sc.addEventListener('click', ev => {
     // v1.23.0: edit toggle, staged-resize controls, and the click that ends a drag.
     if (ev.target.closest('.cal-edit-toggle')) { toggleCalEdit(); return; }
-    if (ev.target.closest('.cal-pend-ok')) { submitCalResize(); return; }
-    if (ev.target.closest('.cal-pend-cancel')) { cancelCalResize(); return; }
+    const pendEl = ev.target.closest('.cal-pend');
+    if (ev.target.closest('.cal-pend-ok') && pendEl) { submitCalStage(pendEl.dataset.eid); return; }
+    if (ev.target.closest('.cal-pend-cancel') && pendEl) { cancelCalStage(pendEl.dataset.eid); return; }
     if (ev.target.closest('.cal-pend')) return;
     if (state.calSuppressClick) { state.calSuppressClick = false; return; }
     const i = dayFrom(ev.target);
@@ -1853,6 +2108,7 @@ function renderCalendar() {
 
   // v1.23.0: drag a block's bottom handle (edit mode only).
   sc.addEventListener('pointerdown', ev => {
+    if (state.calSavingAll) return;   // v1.30.0: no edits while Save all runs
     const h = ev.target.closest('.cal-resize');
     if (h) {
       ev.preventDefault(); ev.stopPropagation();
@@ -1886,34 +2142,118 @@ function calResizeEnd(startMs, dayStartMs, pointerMin) {
 }
 
 function toggleCalEdit() {
-  state.calEdit = !state.calEdit;
-  if (!state.calEdit) { state.calPending = null; state.calNew = null; }
-  renderCalendar();
-  if (!state.calEdit && state.selectedDayKey) openDayPanel(state.selectedDayKey, state.selectedDayIdx); // drop the New entry card
+  const apply = () => {
+    state.calEdit = !state.calEdit;
+    if (!state.calEdit) { calClearStaged(); state.calNew = null; }
+    renderCalendar();
+    if (!state.calEdit && state.selectedDayKey) openDayPanel(state.selectedDayKey, state.selectedDayIdx); // drop the New entry card
+  };
+  if (state.calEdit) calGuardDiscard(apply); else apply();   // v1.30.0: ask before dropping staged changes
 }
 
-// v1.28.0: the times a block is currently shown at — its staged change if it
-// has one, otherwise its saved times. Moves and resizes build on these, so they
-// combine into one staged change per block.
+// ── Staged calendar changes (v1.30.0) ─────────────────────────
+// state.calStaged = { [entryId]: { startMs, endMs, saving, error } } — one per
+// block, any number of blocks. Moves and resizes on a block build on its own
+// staged times. Saved per block (✓) or together (Save all / Enter).
+function calStagedIds()   { return Object.keys(state.calStaged || {}); }
+function calStagedCount() { return calStagedIds().length; }
+function calGetStage(eid) { return (state.calStaged && state.calStaged[eid]) || null; }
+function calClearStaged() { state.calStaged = {}; }
+
+// The times a block is currently shown at: its staged change, else its saved times.
 function calBaseTimes(entry) {
-  const p = state.calPending;
-  if (p && p.eid === entry.id) return { start: p.startMs, end: p.endMs };
+  const p = calGetStage(entry.id);
+  if (p) return { start: p.startMs, end: p.endMs };
   return { start: Number(entry.start), end: Number(entry.end) };
 }
-// Stage new times for a block (or clear the stage if they're back to its saved times).
+// Stage new times for a block (or clear its stage if they're back to its saved times).
 function calStage(entry, startMs, endMs) {
-  state.calPending = (startMs === Number(entry.start) && endMs === Number(entry.end))
-    ? null : { eid: entry.id, startMs, endMs, saving: false };
+  if (!state.calStaged) state.calStaged = {};
+  if (startMs === Number(entry.start) && endMs === Number(entry.end)) delete state.calStaged[entry.id];
+  else state.calStaged[entry.id] = { startMs, endMs, saving: false, error: '' };
 }
-// Starting to edit one block discards another block's staged change.
-function calDropOtherStage(eid) {
-  if (state.calPending && state.calPending.eid !== eid) state.calPending = null;
+// An entry as it will be after its staged change is saved.
+function calEffective(o) {
+  const p = calGetStage(o.id);
+  return p ? Object.assign({}, o, { start: p.startMs, end: p.endMs, durationMs: p.endMs - p.startMs }) : o;
+}
+function calDayEntries(entry) {
+  const day = zoneDayStartMs(entry.start);
+  return (state.weekData?.entries || []).filter(o => zoneDayStartMs(o.start) === day);
+}
+
+// "Discard N changes?" before anything that would drop staged changes.
+function calGuardDiscard(proceed) {
+  const n = calStagedCount();
+  if (!n) { proceed(); return; }
+  if (state.calSavingAll) { showToast('Wait for Save all to finish.', true); return; }
+  openCalConfirm(n, () => { calClearStaged(); proceed(); });
+}
+function calConfirmOpen() {
+  const m = document.getElementById('calConfirm');
+  return !!(m && !m.classList.contains('hidden'));
+}
+function openCalConfirm(n, onDiscard) {
+  let m = document.getElementById('calConfirm');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'calConfirm';
+    m.className = 'import-modal hidden';
+    m.innerHTML = `<div class="cc-dialog" role="dialog" aria-modal="true">
+      <div class="cc-title">Unsaved calendar changes</div>
+      <div class="cc-text" id="calConfirmText"></div>
+      <div class="cc-actions">
+        <button type="button" class="cc-keep" id="calConfirmKeep">Keep editing</button>
+        <button type="button" class="cc-discard" id="calConfirmDiscard"></button>
+      </div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener('click', ev => { if (ev.target === m) closeCalConfirm(); });
+    document.getElementById('calConfirmKeep').addEventListener('click', closeCalConfirm);
+    document.getElementById('calConfirmDiscard').addEventListener('click', () => {
+      const go = m._onDiscard; closeCalConfirm(); if (go) go();
+    });
+  }
+  const label = n + ' staged change' + (n === 1 ? '' : 's');
+  document.getElementById('calConfirmText').textContent =
+    'You have ' + label + ' that ' + (n === 1 ? 'hasn\'t' : 'haven\'t') + ' been saved. Discard ' + (n === 1 ? 'it' : 'them') + '?';
+  document.getElementById('calConfirmDiscard').textContent = 'Discard ' + label;
+  m._onDiscard = onDiscard;
+  m.classList.remove('hidden');
+  document.getElementById('calConfirmKeep').focus();
+}
+function closeCalConfirm() {
+  const m = document.getElementById('calConfirm');
+  if (m) { m.classList.add('hidden'); m._onDiscard = null; }
+}
+
+function calSaveBarHtml() {
+  const ids = calStagedIds();
+  if (!ids.length || !state.calEdit) return '';
+  const entries = state.weekData?.entries || [];
+  const blocked = ids.filter(id => {
+    const en = entries.find(x => x.id === id), p = state.calStaged[id];
+    return !en || calMoveOverlaps(en, p.startMs, p.endMs).length > 0;
+  }).length;
+  const failed = ids.filter(id => state.calStaged[id].error).length;
+  const busy = !!state.calSavingAll;
+  const n = ids.length;
+  const why = busy ? 'Saving…' : blocked
+    ? blocked + ' of them still overlap' + (blocked === 1 ? 's' : '') + ' — move, resize or discard ' + (blocked === 1 ? 'it' : 'them') + ' first'
+    : 'Save every staged change (Enter)';
+  const msg = busy ? 'Saving…' : blocked ? '⛔ ' + blocked + ' overlap' + (blocked === 1 ? 's' : '')
+    : failed ? '⚠ ' + failed + ' not saved — hover the block for the reason' : '';
+  return `<div class="cal-savebar">
+    <span class="csb-count">${n} staged change${n === 1 ? '' : 's'}</span>
+    <span class="csb-msg${(blocked || failed) ? ' bad' : ''}">${esc(msg)}</span>
+    <span class="csb-okwrap" title="${esc(why)}"><button type="button" class="csb-save"${(busy || blocked) ? ' disabled' : ''}>Save all</button></span>
+    <button type="button" class="csb-discard" title="Discard every staged change (Esc)"${busy ? ' disabled' : ''}>Discard all</button>
+  </div>`;
 }
 
 function startCalResize(eid, blockEl, colEl) {
   const entry = (state.weekData?.entries || []).find(x => x.id === eid);
   if (!entry || !blockEl || !colEl) return;
-  calDropOtherStage(eid);
+  if ((calGetStage(eid) || {}).saving) return;
   const base = calBaseTimes(entry);
   const dayStart = zoneDayStartMs(entry.start);
   const px = CAL_PX_PER_HOUR;
@@ -1963,10 +2303,14 @@ function calMoveStart(dayStartMs, durMs, pointerMin, grabMin) {
   return dayStartMs + startMin * 60000;
 }
 
+// v1.30.0: checked against where the OTHER blocks are staged to go — the day as
+// it will look after Save all (so two blocks can swap places).
 function calMoveOverlaps(entry, startMs, endMs) {
-  const day = zoneDayStartMs(entry.start);
-  const dayEntries = (state.weekData?.entries || []).filter(o => zoneDayStartMs(o.start) === day);
-  return findTimeOverlaps(dayEntries, entry.id, startMs, endMs, Date.now());
+  return findTimeOverlaps(calDayEntries(entry).map(calEffective), entry.id, startMs, endMs, Date.now());
+}
+// Against the other blocks' SAVED times: the day if only this block is saved.
+function calSavedOverlaps(entry, startMs, endMs) {
+  return findTimeOverlaps(calDayEntries(entry), entry.id, startMs, endMs, Date.now());
 }
 
 function calOverlapText(overlaps) {
@@ -1979,6 +2323,7 @@ function calOverlapText(overlaps) {
 function startCalMove(eid, blockEl, colEl, downY) {
   const entry = (state.weekData?.entries || []).find(x => x.id === eid);
   if (!entry || !blockEl || !colEl || !(entry.durationMs > 0)) return;
+  if ((calGetStage(eid) || {}).saving) return;
   const px = CAL_PX_PER_HOUR;
   const dayStart = zoneDayStartMs(entry.start);
   const base = calBaseTimes(entry);
@@ -1991,7 +2336,6 @@ function startCalMove(eid, blockEl, colEl, downY) {
     if (!moving) {
       if (Math.abs(ev.clientY - downY) < CAL_MOVE_THRESHOLD) return;
       moving = true;
-      calDropOtherStage(eid);
       tip = document.createElement('div');
       tip.className = 'cal-pend dragging';
       tip.style.left = blockEl.style.left;
@@ -2047,7 +2391,7 @@ function calCreateRange(dayStartMs, aMin, bMin) {
 }
 
 function calNewOverlaps(nf) {
-  const dayEntries = (state.weekData?.entries || []).filter(o => zoneDayStartMs(o.start) === nf.dayStartMs);
+  const dayEntries = (state.weekData?.entries || []).filter(o => zoneDayStartMs(o.start) === nf.dayStartMs).map(calEffective);
   return findTimeOverlaps(dayEntries, null, nf.startMs, nf.endMs, Date.now());
 }
 
@@ -2070,7 +2414,6 @@ function startCalCreate(dayIdx, colEl, downY) {
         stop(); showToast('You can only add time between ' + w.earliest + ' and ' + w.latest + '.', true); return;
       }
       active = true;
-      state.calPending = null;       // one staged thing at a time
       sel = document.createElement('div');
       sel.className = 'cal-newsel dragging';
       colEl.appendChild(sel);
@@ -2103,6 +2446,9 @@ function startCalCreate(dayIdx, colEl, downY) {
 // Why Create is unavailable, or '' when it's ready.
 function newEntryIssue(nf) {
   if (!nf) return 'No draft.';
+  // v1.30.0: creating reloads the week; staged calendar changes must be settled first.
+  const staged = calStagedCount();
+  if (staged) return 'Save or discard the ' + staged + ' staged calendar change' + (staged === 1 ? '' : 's') + ' first — creating reloads the week.';
   if (!(nf.endMs > nf.startMs)) return 'End time must be after start time.';
   if (nf.startMs < nf.dayStartMs || nf.endMs > nf.dayStartMs + 86400000) return 'The entry must stay on this day.';
   const ov = calNewOverlaps(nf);
@@ -2320,56 +2666,117 @@ function submitNewEntry() {
     .importTimeEntries({ dayString: panelDayString(state.weekStartMs, nf.day), rows: [row] });
 }
 
-function cancelCalResize() {
-  if (!state.calPending || state.calPending.saving) return;
-  state.calPending = null;
+function cancelCalStage(eid) {
+  const p = calGetStage(eid);
+  if (!p || p.saving) return;
+  delete state.calStaged[eid];
   renderCalendar();
 }
 
-function submitCalResize() {
-  const p = state.calPending;
-  if (!p || p.saving) return;
-  const entry = (state.weekData?.entries || []).find(x => x.id === p.eid);
-  if (!entry) { cancelCalResize(); return; }
-  const startMs = p.startMs, endMs = p.endMs;
-
+function calPanelDirtyBlocks(what) {
   const dirty = document.querySelectorAll('#panelBody .btn-save.enabled').length;
-  if (dirty) {
-    showToast('Save or discard unsaved changes on ' + dirty + ' entr' + (dirty === 1 ? 'y' : 'ies') +
-      ' in the day panel first — saving the time reloads the week.', true);
-    return;
-  }
-  // v1.28.0: calendar edits never save an overlap (✓ is disabled; this also
-  // covers Enter, and re-checks in case the week changed since staging).
-  const overlaps = calMoveOverlaps(entry, startMs, endMs);
+  if (!dirty) return false;
+  showToast('Save or discard unsaved changes on ' + dirty + ' entr' + (dirty === 1 ? 'y' : 'ies') +
+    ' in the day panel first — saving ' + what + ' reloads the week.', true);
+  return true;
+}
+
+// ✓ on one block: saves just that change; the others stay staged.
+function submitCalStage(eid) {
+  const p = calGetStage(eid);
+  if (!p || p.saving || state.calSavingAll) return;
+  const entry = (state.weekData?.entries || []).find(x => x.id === eid);
+  if (!entry) { cancelCalStage(eid); return; }
+  if (calPanelDirtyBlocks('the time')) return;
+  // Calendar edits never save an overlap (✓ is disabled; this re-checks).
+  const overlaps = calMoveOverlaps(entry, p.startMs, p.endMs);
   if (overlaps.length) {
     showToast('Can\'t save yet: it overlaps ' + calOverlapText(overlaps) + '. Move or resize it until it\'s clear.', true);
     renderCalendar();
     return;
   }
-
-  p.saving = true;
+  const depends = calSavedOverlaps(entry, p.startMs, p.endMs);
+  if (depends.length) {
+    showToast('Can\'t save this one on its own: it\'s only clear once the staged change on ' + calOverlapText(depends) + ' is saved too. Use Save all.', true);
+    return;
+  }
+  p.saving = true; p.error = '';
   renderCalendar();
   google.script.run
     .withSuccessHandler(() => {
-      state.calPending = null;
+      if (state.calStaged) delete state.calStaged[eid];
       showToast('Time updated.', false);
-      loadDeveloperWeek();
+      loadDeveloperWeek();      // other staged changes survive the reload
     })
     .withFailureHandler(err => {
       p.saving = false;
+      p.error = (err && err.message) || 'unknown error';
       renderCalendar();
-      showToast('Could not update time: ' + err.message, true);
+      showToast('Could not update time: ' + p.error, true);
     })
-    .updateTimeEntryTimes({ entryId: p.eid, startMs, endMs });
+    .updateTimeEntryTimes({ entryId: eid, startMs: p.startMs, endMs: p.endMs });
 }
 
-// Enter / Esc confirm or discard a staged resize (outside text inputs).
+// Save all: one at a time (ClickUp has no multi-entry save). Keeps going past
+// failures; those stay staged with their error. Reloads once at the end.
+function saveAllCalStages() {
+  if (state.calSavingAll) return;
+  const ids = calStagedIds().filter(id => !state.calStaged[id].saving);
+  if (!ids.length) return;
+  if (calPanelDirtyBlocks('changes')) return;
+  const entries = state.weekData?.entries || [];
+  const blocked = ids.filter(id => {
+    const en = entries.find(x => x.id === id), p = state.calStaged[id];
+    return !en || calMoveOverlaps(en, p.startMs, p.endMs).length > 0;
+  });
+  if (blocked.length) {
+    showToast('Can\'t save yet: ' + blocked.length + ' staged change' + (blocked.length === 1 ? '' : 's') +
+      ' still overlap' + (blocked.length === 1 ? 's' : '') + ' another entry. Move, resize or discard ' + (blocked.length === 1 ? 'it' : 'them') + ' first.', true);
+    renderCalendar();
+    return;
+  }
+  state.calSavingAll = true;
+  ids.forEach(id => { state.calStaged[id].saving = true; state.calStaged[id].error = ''; });
+  renderCalendar();
+  let ok = 0, failed = 0;
+  const next = k => {
+    if (k >= ids.length) {
+      state.calSavingAll = false;
+      if (failed) showToast('Saved ' + ok + ' of ' + ids.length + '. ' + failed + ' failed and ' + (failed === 1 ? 'stays' : 'stay') + ' staged — hover ⚠ for the reason.', true);
+      else showToast('Saved ' + ok + ' change' + (ok === 1 ? '' : 's') + '.', false);
+      if (ok) loadDeveloperWeek(); else renderCalendar();
+      return;
+    }
+    const id = ids[k], p = state.calStaged[id];
+    google.script.run
+      .withSuccessHandler(() => { if (state.calStaged) delete state.calStaged[id]; ok++; next(k + 1); })
+      .withFailureHandler(err => { p.saving = false; p.error = (err && err.message) || 'unknown error'; failed++; next(k + 1); })
+      .updateTimeEntryTimes({ entryId: id, startMs: p.startMs, endMs: p.endMs });
+  };
+  next(0);
+}
+
+// Enter saves all; Esc discards (asks first when there's more than one).
 document.addEventListener('keydown', ev => {
-  if (!state.calPending || state.calPending.saving) return;
+  if (calConfirmOpen()) {
+    if (ev.key === 'Escape') { ev.preventDefault(); closeCalConfirm(); }
+    return;
+  }
+  if (!calStagedCount() || state.calSavingAll) return;
   if (ev.target.closest && ev.target.closest('input, textarea, select')) return;
-  if (ev.key === 'Enter')  { ev.preventDefault(); submitCalResize(); }
-  if (ev.key === 'Escape') { ev.preventDefault(); cancelCalResize(); }
+  if (ev.key === 'Enter') { ev.preventDefault(); saveAllCalStages(); }
+  if (ev.key === 'Escape') {
+    ev.preventDefault();
+    if (calStagedCount() === 1) { calClearStaged(); renderCalendar(); }
+    else calGuardDiscard(() => renderCalendar());
+  }
+});
+
+// Closing or reloading the tab with staged changes: the browser's own warning.
+window.addEventListener('beforeunload', ev => {
+  if (!calStagedCount()) return;
+  ev.preventDefault();
+  ev.returnValue = '';
 });
 
 function setDayHover(i) {
@@ -2571,7 +2978,7 @@ function applyPanelSearch() {
   });
   // Esc anywhere (outside an input, so the time editor keeps its own Esc).
   document.addEventListener('keydown', ev => {
-    if (ev.key !== 'Escape' || !state.panelFocusId || state.calPending) return;
+    if (ev.key !== 'Escape' || !state.panelFocusId || calStagedCount() || calConfirmOpen()) return;
     if (ev.target.closest && ev.target.closest('input, textarea, select')) return;
     clearPanelFocus();
   });
@@ -2583,7 +2990,8 @@ function renderEntryRow(e) {
   const canSplit = e.durationMs >= 1800000; // >= 30 min
   // data-search is captured at render, so later edits never re-filter a row.
   const searchText = [e.description, e.customId, e.taskName].join(' ');
-  return `<div class="entry-row" id="row-${e.id}" data-eid="${e.id}" data-search="${esc(normSearch(searchText))}">
+  // v2.0.0: is-bill / is-nonbill draw the card's thin stripe (saved state).
+  return `<div class="entry-row ${e.billable ? 'is-bill' : 'is-nonbill'}" id="row-${e.id}" data-eid="${e.id}" data-search="${esc(normSearch(searchText))}">
     <div>
       <div class="entry-meta">
         ${displayId ? `<span class="task-id" onclick="openTask('${esc(displayId)}')" title="Open in ClickUp">${esc(displayId)}</span>` : ''}
@@ -3017,7 +3425,7 @@ function toggleReassign(entryId) {
     <div class="split-title">↪ Reassign to another task</div>
     <div class="split-row">
       <span class="split-label">Current</span>
-      <span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--muted)">${esc(currentId || '—')}</span>
+      <span style="font-family:var(--font-sans);font-size:11px;color:var(--muted)">${esc(currentId || '—')}</span>
     </div>
     <div class="split-row">
       <span class="split-label">New task</span>
@@ -4967,9 +5375,50 @@ function setSettingsLocked(on, text) {
   lock.classList.toggle('hidden', !on);
 }
 
+// ── Theme (v2.0.0) ───────────────────────────────────────────
+// 'light' | 'dark' = the person's saved choice; '' = follow the computer.
+// Saved per person on the server (keyed by email) and cached in this browser
+// so the next load paints in the right theme straight away.
+function systemTheme() {
+  return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+}
+function applyTheme(pref) {
+  state.themePref = (pref === 'light' || pref === 'dark') ? pref : '';
+  const t = state.themePref || systemTheme();
+  document.documentElement.setAttribute('data-theme', t);
+  const tg = document.getElementById('themeToggle');
+  if (tg) tg.checked = (t === 'dark');
+}
+function rememberThemeLocally(pref) {
+  try {
+    if (pref === 'light' || pref === 'dark') localStorage.setItem('ctbd-theme', pref);
+    else localStorage.removeItem('ctbd-theme');
+  } catch (e) { /* storage blocked: the server copy still applies on load */ }
+}
+function setTheme(theme) {
+  applyTheme(theme);
+  rememberThemeLocally(theme);
+  google.script.run
+    .withFailureHandler(err => showToast('Theme changed here, but could not be saved: ' + (err && err.message ? err.message : 'unknown error'), true))
+    .setThemePref(theme);
+}
+(function initTheme() {
+  let cached = '';
+  try { cached = localStorage.getItem('ctbd-theme') || ''; } catch (e) { cached = ''; }
+  applyTheme(cached);
+  const tg = document.getElementById('themeToggle');
+  if (tg) tg.addEventListener('change', () => setTheme(tg.checked ? 'dark' : 'light'));
+  // Following the computer: switch live when its setting changes.
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => { if (!state.themePref) applyTheme(''); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange); else if (mq.addListener) mq.addListener(onChange);
+  }
+})();
+
 // ── Version tag (v1.28.1) ─────────────────────────────────────
 // Keep in sync with APP_VERSION in Code.gs and the CHANGELOG.
-var UI_VERSION = '1.29.2';
+var UI_VERSION = '2.0.0';
 function renderAppVersion(serverVersion) {
   const el = document.getElementById('appVersion');
   if (!el) return;
