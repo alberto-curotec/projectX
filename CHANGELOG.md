@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.28.0] — 2026-12-04
+
+### Added
+- **Create time entries from the calendar.** In ✎ edit mode on your own week, drag on empty space in a day column to select a time. A plain click still opens the day.
+  - **Selection:** it snaps to quarter-hours, is at least 15 minutes, stays within the day, and turns red if it overlaps an entry.
+  - **New entry card:** releasing opens a card at the top of the day panel with:
+    - editable start/end times
+    - a ticket field that searches and resolves like the importer
+    - a required description
+    - a whitelisted tag, auto-suggested from TagRules and per-ticket memory until you choose one
+    - Billable, on by default
+  - **When Create is enabled:** only once the time is clear of other entries, the ticket resolves and there's a description. Until then the reason is shown beside the button. Unsaved panel edits also block it.
+  - **Saving:** uses the existing `importTimeEntries` endpoint, so the day-import rules apply. Entries go on your own timesheet even for admins, non-admins are limited to the last 5 business days, and tags must be whitelisted. On success the week reloads and the new entry is focused; on failure the card stays with the server's message.
+
+### Changed
+- **Move and resize combine on the same block.** Each gesture starts from the block's staged times, so one ✓ / ✕ (Enter / Esc) confirms or discards the whole change. Starting to edit a different block discards the first block's staged change.
+- **One overlap rule for calendar edits.** A move or resize that overlaps another entry is now staged rather than snapped back. The block is outlined red and ✓ is disabled, with the reason shown, until it's clear; Enter is refused too. This replaces 1.26.0's refuse-on-drop for moves and 1.23.0's warn-then-second-✓ for resizes.
+  - The **day-panel time editor keeps warn + second ✓**, as the one deliberate way to save an overlap.
+
 ## [1.27.0] — 2026-12-01
 
 ### Changed

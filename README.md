@@ -227,7 +227,25 @@ In the day panel, **double-click an entry's time** to edit its start and end. Th
 
 ### Moving and resizing entries in the calendar
 
-Click the **✎** button in the calendar's top-left corner to turn on edit mode. Then drag a block's **bottom edge** to change its end time, or drag the **block itself** to move it within its day (same duration). Both snap to quarter-hours; a plain click still opens the entry. A move that would overlap another entry is refused (the block turns red while you drag), while a resize warns first. The new time is staged with **✓** / **✕** (or Enter / Esc), and nothing is saved until you confirm. Overlaps ask for a second ✓, and unsaved edits in the day panel must be saved or discarded first. Running timers and entries crossing midnight can't be resized. Edit mode turns off when you change week or developer.
+Click the **✎** button in the calendar's top-left corner to turn on edit mode. Then drag a block's **bottom edge** to change its end time, or drag the **block itself** to move it within its day. Both snap to quarter-hours; a plain click still opens the entry.
+
+- **Move and resize combine.** Each drag builds on the block's staged times, so you can move a block and then stretch it (or the other way round) and confirm everything with one **✓** / **✕** (or Enter / Esc). Nothing is saved until you confirm. Starting on a different block discards the first one's staged change.
+- **Overlaps are allowed while you work, not when you save.** If the staged time overlaps another entry, the block stays where you put it, outlined in red, and ✓ is disabled with the reason shown until you move or resize it clear.
+- Unsaved edits in the day panel must be saved or discarded first. Running timers and entries crossing midnight can't be moved or resized. Edit mode turns off when you change week or developer.
+
+The day panel's time editor (above) is the one place where you can still save an overlap on purpose, with a warning and a second ✓.
+
+### Adding entries from the calendar
+
+In edit mode on **your own week**, drag on empty space in a day column to select a time range (quarter-hour snap, 15 minutes minimum, within the day). A plain click still opens the day. When you release, a **New entry** card opens at the top of that day's panel with the range filled in. Fill in:
+
+- **Time:** start and end, still editable.
+- **Ticket:** type a ticket ID (e.g. CTK-1234) or at least 4 letters to search, and the task name shows once it resolves.
+- **Description:** required.
+- **Tag:** only tags from the import whitelist. It's suggested from your TagRules and from the tag last used on that ticket, until you pick one yourself.
+- **Billable:** on by default.
+
+**Create** stays disabled, with the reason shown next to it, until the ticket resolves, there's a description, and the time doesn't overlap another entry. The selection opens the card even when it overlaps, so you can fix the time there. Entries are created through the same server path as the day import: always on your own timesheet (even for admins), and for non-admins only within the last 5 business days. After Create, the week reloads and the new entry is focused in the panel. The card is discarded when you cancel it, close the panel, open another day, turn off edit mode, or change week or developer.
 
 ### Week breakdown
 

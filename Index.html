@@ -460,6 +460,48 @@
   .cal-editing .cal-block.movable { cursor: grab; user-select: none; }
   .cal-block.moving { z-index: 6; cursor: grabbing; opacity: .9; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
   .cal-block.move-blocked { outline: 2px solid var(--red); outline-offset: 1px; }
+  /* v1.28.0: a staged change that overlaps: red bar, ✓ disabled */
+  .cal-pend.blocked { border-color: var(--red); color: var(--red); }
+  .cal-pend-okwrap { display: inline-flex; }
+  /* v1.28.0: New entry selection / draft */
+  .cal-newsel {
+    position: absolute; left: 2px; right: 2px; z-index: 5; pointer-events: none; overflow: hidden;
+    border: 1.5px dashed var(--accent); border-radius: 4px; background: rgba(79,142,247,.16);
+    font-family: 'DM Mono', monospace; font-size: 10.5px; line-height: 1.3; color: var(--accent); padding: 1px 5px; white-space: normal;
+  }
+  .cal-newsel.blocked { border-color: var(--red); background: rgba(239,68,68,.16); color: var(--red); }
+  .cal-editing .cal-daycol { cursor: crosshair; }
+  .cal-editing .cal-block { cursor: pointer; }
+  .cal-editing .cal-block.movable { cursor: grab; }
+  .nf-card {
+    margin: 12px 16px; padding: 12px 14px; border: 1px dashed var(--accent); border-radius: var(--radius);
+    background: rgba(79,142,247,.05); display: flex; flex-direction: column; gap: 8px;
+  }
+  .nf-head { display: flex; align-items: baseline; justify-content: space-between; }
+  .nf-title { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .nf-day { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); }
+  .nf-card .te-input {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 5px; padding: 4px 6px; font-family: 'DM Mono', monospace; font-size: 12px; color-scheme: dark;
+  }
+  .nf-card .te-input:focus { outline: none; border-color: var(--accent); }
+  .nf-card .te-dash, .nf-card .te-dur { color: var(--muted); font-family: 'DM Mono', monospace; font-size: 12px; }
+  .nf-card .csv-ticket-input { width: 130px; }
+  .nf-task { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .nf-task.bad { color: var(--red); }
+  .nf-card .tag-dd { flex: 1; }
+  .nf-actions { display: flex; align-items: center; gap: 8px; }
+  .nf-create {
+    background: var(--accent); color: #fff; border: none; border-radius: 5px; padding: 5px 14px;
+    font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .nf-create:disabled { opacity: .4; cursor: default; }
+  .nf-cancel {
+    background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 5px; padding: 5px 12px;
+    font-family: 'DM Sans', sans-serif; font-size: 12px; cursor: pointer;
+  }
+  .nf-msg { font-size: 11.5px; color: var(--muted); }
+  .nf-msg.err { color: var(--red); }
   .cal-pend {
     position: absolute; z-index: 5; display: flex; align-items: center; gap: 4px; white-space: nowrap;
     background: var(--surface); border: 1px solid var(--accent); border-radius: 5px; padding: 2px 4px;
@@ -1673,7 +1715,7 @@ function renderCalendar() {
   const prev = wrap.querySelector('.cal-scroll');
   const keepTop = (prev && state.calKey === key) ? prev.scrollTop : null;
   // v1.23.0: edit mode (and any staged resize) ends when the week or developer changes.
-  if (state.calKey !== key) { state.calEdit = false; state.calPending = null; }
+  if (state.calKey !== key) { state.calEdit = false; state.calPending = null; state.calNew = null; }
   const pend = state.calPending;
   if (pend && !(data.entries || []).some(x => x.id === pend.eid)) state.calPending = null;
 
@@ -1685,7 +1727,7 @@ function renderCalendar() {
 
   const editOn = !!state.calEdit;
   let head = `<div class="cal-corner"><button class="cal-edit-toggle${editOn ? ' on' : ''}" type="button"
-      title="${editOn ? 'Edit times is ON — drag a block to move it, or its bottom edge to change its end time. Click to turn off.' : 'Edit times: drag a block to move it, or its bottom edge to change its end time'}">✎</button></div>`, cols = '';
+      title="${editOn ? 'Edit times is ON — drag a block to move it, its bottom edge to change its end time, or empty space to add an entry. Click to turn off.' : 'Edit times: move or resize blocks, or drag empty space to add an entry'}">✎</button></div>`, cols = '';
   perDay.forEach((segs, i) => {
     const sel = state.selectedDayIdx === i && state.selectedDayKey ? ' selected' : '';
     const dayHrs = ((data.byDay && data.byDay[DAY_KEYS[i]]) || 0) / 3600000;
@@ -1703,6 +1745,9 @@ function renderCalendar() {
       const endMin = isPending ? (state.calPending.endMs - dayStartMs) / 60000 : sg.endMin;
       const h = Math.max(3, (endMin - startMin) / 60 * px);
       const resizable = editOn && !sg.running && !sg.contBefore && !sg.contAfter;
+      // v1.28.0: a staged change may sit on top of another entry; that's allowed
+      // while editing, but ✓ stays disabled until it's clear.
+      const pendOverlaps = isPending ? calMoveOverlaps(e, state.calPending.startMs, state.calPending.endMs) : [];
       const w = 100 / sg.cols, left = sg.col * w;
       const label = (e.customId ? e.customId + ' · ' : '') + (e.description || e.taskName || '');
       const isPto = !!(data.ptoTicket && String(e.customId || '').toUpperCase() === data.ptoTicket);
@@ -1720,8 +1765,8 @@ function renderCalendar() {
       // v1.24.1: PTO blocks are striped grey; billable PTO is striped red (a discrepancy).
       const colorCls = isPto ? ('pto' + (e.billable ? ' pto-billable' : '')) : (e.billable ? 'bill-yes' : 'bill-no');
       const cls = 'cal-block ' + colorCls +
-        (sg.overlap ? ' overlap' : '') + (sg.running ? ' running' : '') + (isPending ? ' pending' : '') +
-        (resizable ? ' movable' : '');
+        ((sg.overlap && !isPending) ? ' overlap' : '') + (sg.running ? ' running' : '') + (isPending ? ' pending' : '') +
+        (pendOverlaps.length ? ' move-blocked' : '') + (resizable ? ' movable' : '');
       const timeLine = h >= 36
         ? `<div class="cal-block-time">${esc(fmtHM((isPending && state.calPending.startMs != null) ? state.calPending.startMs : e.start))} – ${esc(sg.running ? 'now' : fmtHM(isPending ? state.calPending.endMs : realEnd))}</div>` : '';
       blocks += `<div class="${cls}" data-day="${i}" data-eid="${esc(e.id)}" title="${esc(tip)}"
@@ -1729,14 +1774,26 @@ function renderCalendar() {
         <div class="cal-block-label">${esc(label)}</div>${timeLine}${resizable ? `<div class="cal-resize" data-eid="${esc(e.id)}" title="Drag to change the end time"></div>` : ''}</div>`;
       if (isPending) {
         const p = state.calPending;
-        pendBar = `<div class="cal-pend" style="top:${top + h + 2}px;left:calc(${left}% + 2px);min-width:calc(${w}% - 4px)">
-          <span class="cal-pend-time">${p.confirmKey ? '⚠ ' : ''}→ ${p.startMs != null ? esc(fmtHM(p.startMs)) + '–' : ''}${esc(fmtHM(p.endMs))}</span>
-          <button class="cal-pend-ok" type="button" title="Save (Enter)"${p.saving ? ' disabled' : ''}>✓</button>
-          <button class="cal-pend-cancel" type="button" title="Cancel (Esc)"${p.saving ? ' disabled' : ''}>✕</button>
+        const blocked = pendOverlaps.length > 0;
+        const why = blocked ? 'Overlaps ' + calOverlapText(pendOverlaps) + ' — move or resize it until it\'s clear' : 'Save (Enter)';
+        pendBar = `<div class="cal-pend${blocked ? ' blocked' : ''}" style="top:${top + h + 2}px;left:calc(${left}% + 2px);min-width:calc(${w}% - 4px)">
+          <span class="cal-pend-time">${blocked ? '⛔ ' : '→ '}${esc(fmtHM(p.startMs))}–${esc(fmtHM(p.endMs))}${blocked ? ' · overlaps ' + esc(calOverlapText(pendOverlaps)) : ''}</span>
+          <span class="cal-pend-okwrap" title="${esc(why)}"><button class="cal-pend-ok" type="button"${(p.saving || blocked) ? ' disabled' : ''}>✓</button></span>
+          <button class="cal-pend-cancel" type="button" title="Discard (Esc)"${p.saving ? ' disabled' : ''}>✕</button>
         </div>`;
       }
     });
-    cols += `<div class="cal-daycol" data-day="${i}" style="height:${gridH}px">${blocks}${pendBar}</div>`;
+    // v1.28.0: the New entry draft's time range, shown in its day column.
+    let ghost = '';
+    const nf = state.calNew;
+    if (nf && editOn && nf.day === i && nf.endMs > nf.startMs) {
+      const gTop = (nf.startMs - nf.dayStartMs) / 3600000 * px;
+      const gH = Math.max(3, (nf.endMs - nf.startMs) / 3600000 * px);
+      const gBlocked = calNewOverlaps(nf).length > 0;
+      ghost = `<div class="cal-newsel${gBlocked ? ' blocked' : ''}" style="top:${gTop}px;height:${gH}px">
+        <span>${gBlocked ? '⛔ ' : '＋ '}New · ${esc(fmtHM(nf.startMs))}–${esc(fmtHM(nf.endMs))}</span></div>`;
+    }
+    cols += `<div class="cal-daycol" data-day="${i}" style="height:${gridH}px">${blocks}${pendBar}${ghost}</div>`;
   });
 
   wrap.innerHTML =
@@ -1788,7 +1845,12 @@ function renderCalendar() {
     }
     // v1.26.0: drag a block's body to move it (same day, duration kept).
     const b = ev.target.closest('.cal-block.movable');
-    if (b && state.calEdit) startCalMove(b.dataset.eid, b, b.closest('.cal-daycol'), ev.clientY);
+    if (b && state.calEdit) { startCalMove(b.dataset.eid, b, b.closest('.cal-daycol'), ev.clientY); return; }
+    // v1.28.0: drag on empty space in a day column to select a time for a new entry.
+    const col = ev.target.closest('.cal-daycol');
+    if (col && state.calEdit && !ev.target.closest('.cal-block, .cal-pend')) {
+      startCalCreate(+col.dataset.day, col, ev.clientY);
+    }
   });
 }
 
@@ -1809,37 +1871,59 @@ function calResizeEnd(startMs, dayStartMs, pointerMin) {
 
 function toggleCalEdit() {
   state.calEdit = !state.calEdit;
-  if (!state.calEdit) state.calPending = null;
+  if (!state.calEdit) { state.calPending = null; state.calNew = null; }
   renderCalendar();
+  if (!state.calEdit && state.selectedDayKey) openDayPanel(state.selectedDayKey, state.selectedDayIdx); // drop the New entry card
+}
+
+// v1.28.0: the times a block is currently shown at — its staged change if it
+// has one, otherwise its saved times. Moves and resizes build on these, so they
+// combine into one staged change per block.
+function calBaseTimes(entry) {
+  const p = state.calPending;
+  if (p && p.eid === entry.id) return { start: p.startMs, end: p.endMs };
+  return { start: Number(entry.start), end: Number(entry.end) };
+}
+// Stage new times for a block (or clear the stage if they're back to its saved times).
+function calStage(entry, startMs, endMs) {
+  state.calPending = (startMs === Number(entry.start) && endMs === Number(entry.end))
+    ? null : { eid: entry.id, startMs, endMs, saving: false };
+}
+// Starting to edit one block discards another block's staged change.
+function calDropOtherStage(eid) {
+  if (state.calPending && state.calPending.eid !== eid) state.calPending = null;
 }
 
 function startCalResize(eid, blockEl, colEl) {
   const entry = (state.weekData?.entries || []).find(x => x.id === eid);
   if (!entry || !blockEl || !colEl) return;
-  state.calPending = null; // a new drag discards any earlier staged change
+  calDropOtherStage(eid);
+  const base = calBaseTimes(entry);
   const dayStart = zoneDayStartMs(entry.start);
   const px = CAL_PX_PER_HOUR;
-  const topPx = (Number(entry.start) - dayStart) / 3600000 * px;
+  const topPx = (base.start - dayStart) / 3600000 * px;
   const tip = document.createElement('div');
   tip.className = 'cal-pend dragging';
   tip.style.left = blockEl.style.left;
   colEl.appendChild(tip);
-  let endMs = Number(entry.end);
+  let endMs = base.end;
 
   const move = ev => {
     const rect = colEl.getBoundingClientRect();
-    endMs = calResizeEnd(Number(entry.start), dayStart, (ev.clientY - rect.top) / px * 60);
-    const h = (endMs - Number(entry.start)) / 3600000 * px;
+    endMs = calResizeEnd(base.start, dayStart, (ev.clientY - rect.top) / px * 60);
+    const h = (endMs - base.start) / 3600000 * px;
     blockEl.style.height = Math.max(3, h) + 'px';
+    const blocked = calMoveOverlaps(entry, base.start, endMs).length > 0;
+    blockEl.classList.toggle('move-blocked', blocked);
     tip.style.top = (topPx + h + 2) + 'px';
-    tip.textContent = '→ ' + fmtHM(endMs) + ' (' + fmtDur(endMs - Number(entry.start)) + ')';
+    tip.textContent = (blocked ? '⛔ ' : '→ ') + fmtHM(base.start) + '–' + fmtHM(endMs) + ' (' + fmtDur(endMs - base.start) + ')';
   };
   const up = () => {
     document.removeEventListener('pointermove', move);
     document.removeEventListener('pointerup', up);
     state.calSuppressClick = true;           // the click that follows a drag isn't a "open panel" click
     setTimeout(() => { state.calSuppressClick = false; }, 0);
-    state.calPending = (endMs !== Number(entry.end)) ? { eid, endMs, confirmKey: null, saving: false } : null;
+    calStage(entry, base.start, endMs);
     renderCalendar();
   };
   document.addEventListener('pointermove', move);
@@ -1850,8 +1934,9 @@ function startCalResize(eid, blockEl, colEl) {
 // Edit mode only. Dragging a block's body moves it within its day, keeping its
 // duration. It only becomes a drag once the pointer travels CAL_MOVE_THRESHOLD
 // px, so a plain click still opens the entry. The new START snaps to the
-// clock's quarter-hours and the block can't leave its day. A position that
-// overlaps another entry is shown red while dragging and refused on drop.
+// clock's quarter-hours and the block can't leave its day. v1.28.0: a position
+// that overlaps another entry is still staged (outlined red), with ✓ disabled
+// until the block is clear; moving starts from the block's staged times.
 var CAL_MOVE_THRESHOLD = 4;
 
 // Snapped start (UTC ms) for a pointer at pointerMin, grabbed grabMin into the block.
@@ -1880,16 +1965,17 @@ function startCalMove(eid, blockEl, colEl, downY) {
   if (!entry || !blockEl || !colEl || !(entry.durationMs > 0)) return;
   const px = CAL_PX_PER_HOUR;
   const dayStart = zoneDayStartMs(entry.start);
-  const durMs = Number(entry.end) - Number(entry.start);
-  const origTopPx = (Number(entry.start) - dayStart) / 3600000 * px;
+  const base = calBaseTimes(entry);
+  const durMs = base.end - base.start;
+  const origTopPx = (base.start - dayStart) / 3600000 * px;
   const grabMin = (downY - colEl.getBoundingClientRect().top - origTopPx) / px * 60;
-  let moving = false, startMs = Number(entry.start), tip = null, blocked = false;
+  let moving = false, startMs = base.start, tip = null;
 
   const move = ev => {
     if (!moving) {
       if (Math.abs(ev.clientY - downY) < CAL_MOVE_THRESHOLD) return;
       moving = true;
-      state.calPending = null; // a new drag discards any earlier staged change
+      calDropOtherStage(eid);
       tip = document.createElement('div');
       tip.className = 'cal-pend dragging';
       tip.style.left = blockEl.style.left;
@@ -1900,7 +1986,7 @@ function startCalMove(eid, blockEl, colEl, downY) {
     startMs = calMoveStart(dayStart, durMs, (ev.clientY - rect.top) / px * 60, grabMin);
     const topPx = (startMs - dayStart) / 3600000 * px;
     blockEl.style.top = topPx + 'px';
-    blocked = calMoveOverlaps(entry, startMs, startMs + durMs).length > 0;
+    const blocked = calMoveOverlaps(entry, startMs, startMs + durMs).length > 0;
     blockEl.classList.toggle('move-blocked', blocked);
     tip.style.top = (topPx + durMs / 3600000 * px + 2) + 'px';
     tip.textContent = (blocked ? '⛔ ' : '→ ') + fmtHM(startMs) + '–' + fmtHM(startMs + durMs);
@@ -1911,18 +1997,310 @@ function startCalMove(eid, blockEl, colEl, downY) {
     if (!moving) return; // a plain click: let it open the entry as usual
     state.calSuppressClick = true;
     setTimeout(() => { state.calSuppressClick = false; }, 0);
-    const overlaps = calMoveOverlaps(entry, startMs, startMs + durMs);
-    if (overlaps.length) {
-      state.calPending = null;
-      showToast('Can\'t move there: it would overlap ' + calOverlapText(overlaps) + '.', true);
-    } else {
-      state.calPending = (startMs !== Number(entry.start))
-        ? { eid, kind: 'move', startMs, endMs: startMs + durMs, confirmKey: null, saving: false } : null;
-    }
+    calStage(entry, startMs, startMs + durMs);
     renderCalendar();
   };
   document.addEventListener('pointermove', move);
   document.addEventListener('pointerup', up);
+}
+
+// ── Create entries from the calendar (v1.28.0) ────────────────
+// Edit mode only, own week only. Dragging on empty space in a day column
+// selects a range (quarter-hour snap, ≥ 15 min, same day). Releasing opens a
+// "New entry" card at the top of that day's panel, prefilled with the range;
+// its start/end stay editable there. Create is disabled until the time is
+// clear of other entries, the ticket resolves and there's a description.
+// Saves through the day importer (importTimeEntries) — same rules: own
+// timesheet, tag whitelist, and the 5-business-day window for non-admins.
+
+// Configured-zone midnight of day dayIdx of the displayed week.
+function calDayStartMs(dayIdx) {
+  return zoneDayStartMs(state.weekStartMs + dayIdx * 86400000 + 12 * 3600000);
+}
+
+// Snapped range between an anchor and the pointer (minutes into the day).
+function calCreateRange(dayStartMs, aMin, bMin) {
+  const Q = 15, snap = m => Math.min(1440, Math.max(0, Math.round(m / Q) * Q));
+  const a = snap(aMin), b = snap(bMin);
+  let s = Math.min(a, b), e = Math.max(a, b);
+  if (e - s < Q) {
+    if (b >= a) { e = Math.min(1440, s + Q); s = e - Q; }
+    else        { s = Math.max(0, e - Q); e = s + Q; }
+  }
+  return { startMs: dayStartMs + s * 60000, endMs: dayStartMs + e * 60000 };
+}
+
+function calNewOverlaps(nf) {
+  const dayEntries = (state.weekData?.entries || []).filter(o => zoneDayStartMs(o.start) === nf.dayStartMs);
+  return findTimeOverlaps(dayEntries, null, nf.startMs, nf.endMs, Date.now());
+}
+
+function startCalCreate(dayIdx, colEl, downY) {
+  const px = CAL_PX_PER_HOUR;
+  const dayStart = calDayStartMs(dayIdx);
+  const anchorMin = (downY - colEl.getBoundingClientRect().top) / px * 60;
+  let active = false, sel = null, range = null;
+
+  const stop = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+  };
+  const move = ev => {
+    if (!active) {
+      if (Math.abs(ev.clientY - downY) < CAL_MOVE_THRESHOLD) return;
+      if (!viewingOwnTimesheet()) { stop(); showToast('You can only add time to your own week.', true); return; }
+      if (!dayInWindow(panelDayString(state.weekStartMs, dayIdx))) {
+        const w = importWindow();
+        stop(); showToast('You can only add time between ' + w.earliest + ' and ' + w.latest + '.', true); return;
+      }
+      active = true;
+      state.calPending = null;       // one staged thing at a time
+      sel = document.createElement('div');
+      sel.className = 'cal-newsel dragging';
+      colEl.appendChild(sel);
+    }
+    const rect = colEl.getBoundingClientRect();
+    range = calCreateRange(dayStart, anchorMin, (ev.clientY - rect.top) / px * 60);
+    const blocked = calNewOverlaps({ dayStartMs: dayStart, startMs: range.startMs, endMs: range.endMs }).length > 0;
+    sel.classList.toggle('blocked', blocked);
+    sel.style.top = ((range.startMs - dayStart) / 3600000 * px) + 'px';
+    sel.style.height = ((range.endMs - range.startMs) / 3600000 * px) + 'px';
+    sel.innerHTML = '<span>' + (blocked ? '⛔ ' : '＋ ') + esc(fmtHM(range.startMs)) + '–' + esc(fmtHM(range.endMs)) +
+      ' (' + esc(fmtDur(range.endMs - range.startMs)) + ')</span>';
+  };
+  const up = () => {
+    stop();
+    if (!active) return; // a plain click: opens the day as usual
+    state.calSuppressClick = true;
+    setTimeout(() => { state.calSuppressClick = false; }, 0);
+    state.calNew = {
+      day: dayIdx, dayStartMs: dayStart, startMs: range.startMs, endMs: range.endMs,
+      ticket: '', taskName: '', resolve: 'empty', desc: '', tag: '', tagTouched: false,
+      billable: true, saving: false, error: '',
+    };
+    openDayFromUser(DAY_KEYS[dayIdx], dayIdx, null);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+}
+
+// Why Create is unavailable, or '' when it's ready.
+function newEntryIssue(nf) {
+  if (!nf) return 'No draft.';
+  if (!(nf.endMs > nf.startMs)) return 'End time must be after start time.';
+  if (nf.startMs < nf.dayStartMs || nf.endMs > nf.dayStartMs + 86400000) return 'The entry must stay on this day.';
+  const ov = calNewOverlaps(nf);
+  if (ov.length) return 'Overlaps ' + calOverlapText(ov) + ' — change the time until it\'s clear.';
+  if (!dayInWindow(panelDayString(state.weekStartMs, nf.day))) return 'This day is outside the allowed window.';
+  if (nf.resolve === 'empty') return 'Enter a ticket.';
+  if (nf.resolve === 'pending') return 'Checking the ticket…';
+  if (nf.resolve !== 'found') return 'Ticket not found.';
+  if (!String(nf.desc || '').trim()) return 'Enter a description.';
+  if (nf.tag && !tagIsValid(nf.tag)) return 'That tag isn\'t in the allowed list.';
+  const dirty = document.querySelectorAll('#panelBody .btn-save.enabled').length;
+  if (dirty) return 'Save or discard unsaved changes on ' + dirty + ' entr' + (dirty === 1 ? 'y' : 'ies') + ' first — creating reloads the week.';
+  return '';
+}
+
+function renderNewEntryCard() {
+  const nf = state.calNew;
+  if (!nf) return '';
+  const label = DAY_NAMES[nf.day] + ', ' + new Date(state.weekStartMs + nf.day * 86400000)
+    .toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return `<div class="nf-card" id="nfCard">
+    <div class="nf-head"><span class="nf-title">＋ New entry</span><span class="nf-day">${esc(label)}</span></div>
+    <div class="field-row"><span class="field-label">Time</span>
+      <input type="time" class="te-input" id="nfStart" step="60" value="${msToTimeValue(nf.startMs)}">
+      <span class="te-dash">–</span>
+      <input type="time" class="te-input" id="nfEnd" step="60" value="${msToTimeValue(nf.endMs)}">
+      <span class="te-dur" id="nfDur"></span></div>
+    <div class="field-row"><span class="field-label">Ticket</span>
+      <div class="csv-ticket-combo nf-combo">
+        <input class="csv-ticket-input" id="nfTicket" value="${esc(nf.ticket)}" placeholder="CTK-1234 or search" autocomplete="off" />
+        <ul class="csv-ticket-dd" id="nfTicketDD"></ul>
+      </div>
+      <span class="nf-task" id="nfTask"></span></div>
+    <div class="field-row"><span class="field-label">Desc</span>
+      <textarea class="field-input nf-desc" id="nfDesc" rows="1" placeholder="What was this time for?">${esc(nf.desc)}</textarea></div>
+    <div class="field-row"><span class="field-label">Tags</span>${renderTagDD('new', nf.tag ? [nf.tag] : [], 'new')}</div>
+    <div class="field-row"><span class="field-label">Bill.</span>
+      <label class="toggle"><input type="checkbox" id="nfBill" ${nf.billable ? 'checked' : ''}>
+        <div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+      <span class="billable-label" id="nfBillLbl">${nf.billable ? 'Billable' : 'Non-billable'}</span></div>
+    <div class="nf-actions">
+      <button class="nf-create" id="nfCreate" type="button">Create</button>
+      <button class="nf-cancel" id="nfCancel" type="button">Cancel</button>
+      <span class="nf-msg" id="nfMsg"></span>
+    </div>
+  </div>`;
+}
+
+// Refresh the parts of the card that depend on state, without rebuilding it.
+function updateNewEntryCard() {
+  const nf = state.calNew;
+  const card = document.getElementById('nfCard');
+  if (!nf || !card) return;
+  const dur = document.getElementById('nfDur');
+  if (dur) dur.textContent = (nf.endMs > nf.startMs) ? '= ' + fmtDur(nf.endMs - nf.startMs) : '';
+  const task = document.getElementById('nfTask');
+  if (task) {
+    task.className = 'nf-task' + (nf.resolve === 'notfound' ? ' bad' : '');
+    task.textContent = nf.resolve === 'found' ? nf.taskName : nf.resolve === 'pending' ? 'checking…' :
+      nf.resolve === 'notfound' ? 'not found' : '';
+  }
+  const tk = document.getElementById('nfTicket');
+  if (tk) tk.classList.toggle('invalid', nf.resolve === 'notfound');
+  const issue = nf.error || newEntryIssue(nf);
+  const btn = document.getElementById('nfCreate');
+  if (btn) { btn.disabled = nf.saving || !!newEntryIssue(nf); btn.textContent = nf.saving ? 'Creating…' : 'Create'; }
+  const msg = document.getElementById('nfMsg');
+  if (msg) { msg.textContent = nf.saving ? '' : issue; msg.className = 'nf-msg' + (nf.error ? ' err' : ''); }
+}
+
+function nfSuggestTag() {
+  const nf = state.calNew;
+  if (!nf || nf.tagTouched) return;
+  const t = suggestTag(nf.desc, nf.ticket) || '';
+  if (t === nf.tag) return;
+  nf.tag = t;
+  const dd = document.querySelector('#nfCard .tag-dd');
+  if (dd) {
+    dd.dataset.current = JSON.stringify(t ? [t] : []);
+    refreshAllTagMenus();
+  }
+}
+
+function nfResolveTicket(tk) {
+  const nf = state.calNew;
+  const apply = res => {
+    state.ticketCache[tk] = res;
+    if (!state.calNew || state.calNew.ticket !== tk) return; // stale
+    state.calNew.resolve = res && res.found ? 'found' : 'notfound';
+    state.calNew.taskName = (res && res.taskName) || '';
+    nfSuggestTag();
+    updateNewEntryCard();
+  };
+  if (state.ticketCache[tk]) { apply(state.ticketCache[tk]); return; }
+  google.script.run
+    .withSuccessHandler(apply)
+    .withFailureHandler(() => apply({ customId: tk, found: false }))
+    .resolveTicketForPreview(tk);
+}
+
+function wireNewEntryCard() {
+  const nf = state.calNew;
+  const card = document.getElementById('nfCard');
+  if (!nf || !card) return;
+  const readTime = (id, isEnd) => {
+    let ms = timeValueToMs(nf.dayStartMs, document.getElementById(id).value);
+    if (ms === null) return null;
+    if (isEnd && ms === nf.dayStartMs) ms = nf.dayStartMs + 86400000; // "00:00" end = midnight
+    return ms;
+  };
+  ['nfStart', 'nfEnd'].forEach(id => document.getElementById(id).addEventListener('input', () => {
+    const s0 = readTime('nfStart', false), e0 = readTime('nfEnd', true);
+    if (s0 !== null) nf.startMs = s0;
+    if (e0 !== null) nf.endMs = e0;
+    nf.error = '';
+    renderCalendar();          // move the ghost
+    updateNewEntryCard();
+  }));
+
+  const inp = document.getElementById('nfTicket'), dd = document.getElementById('nfTicketDD');
+  let resolveT = null, searchT = null;
+  inp.addEventListener('input', () => {
+    const raw = inp.value.trim(), upper = raw.toUpperCase();
+    nf.ticket = upper; nf.taskName = ''; nf.error = '';
+    if (resolveT) clearTimeout(resolveT);
+    if (searchT) clearTimeout(searchT);
+    if (!upper) { nf.resolve = 'empty'; closeTicketDD(dd); updateNewEntryCard(); return; }
+    if (/^[A-Z]+-\d+$/.test(upper)) {
+      nf.resolve = 'pending'; closeTicketDD(dd); updateNewEntryCard();
+      resolveT = setTimeout(() => nfResolveTicket(upper), 500);
+      return;
+    }
+    nf.resolve = 'notfound'; updateNewEntryCard();
+    if (raw.length < 4 || upper.startsWith('CTK-')) { closeTicketDD(dd); return; }
+    showTicketDDLoading(dd);
+    searchT = setTimeout(() => {
+      const q = raw.toLowerCase();
+      google.script.run
+        .withSuccessHandler(resp => {
+          if (inp.value.trim().toLowerCase() !== q) return; // stale
+          const results = (resp && resp.results) || [];
+          dd.innerHTML = results.length
+            ? results.map(t => `<li class="csv-ticket-opt" data-nfid="${esc(t.id)}">
+                <span class="csv-ticket-opt-id">${esc(t.id)}</span><span class="csv-ticket-opt-name">${esc(t.name)}</span></li>`).join('')
+            : '<li class="csv-ticket-opt empty">No matches</li>';
+          positionTicketDD(dd); dd.classList.add('open');
+        })
+        .withFailureHandler(() => closeTicketDD(dd))
+        .searchTasksDiag(q);
+    }, 400);
+  });
+  // Results are handled here (the dropdown is portaled to <body>), and kept
+  // away from the importer's document-level handler.
+  dd.addEventListener('click', ev => {
+    const opt = ev.target.closest('[data-nfid]');
+    ev.stopPropagation();
+    if (!opt) return;
+    const tk = String(opt.dataset.nfid).toUpperCase();
+    inp.value = tk; nf.ticket = tk; nf.resolve = 'pending'; nf.error = '';
+    closeTicketDD(dd); updateNewEntryCard();
+    nfResolveTicket(tk);
+  });
+
+  const desc = document.getElementById('nfDesc');
+  autoResize(desc);
+  desc.addEventListener('input', () => { nf.desc = desc.value; nf.error = ''; autoResize(desc); nfSuggestTag(); updateNewEntryCard(); });
+
+  const bill = document.getElementById('nfBill');
+  bill.addEventListener('change', () => {
+    nf.billable = bill.checked;
+    document.getElementById('nfBillLbl').textContent = bill.checked ? 'Billable' : 'Non-billable';
+  });
+  document.getElementById('nfCreate').addEventListener('click', submitNewEntry);
+  document.getElementById('nfCancel').addEventListener('click', cancelNewEntry);
+  updateNewEntryCard();
+}
+
+function cancelNewEntry() {
+  if (!state.calNew || state.calNew.saving) return;
+  state.calNew = null;
+  renderCalendar();
+  if (state.selectedDayKey) openDayPanel(state.selectedDayKey, state.selectedDayIdx);
+}
+
+function submitNewEntry() {
+  const nf = state.calNew;
+  if (!nf || nf.saving) return;
+  const issue = newEntryIssue(nf);
+  if (issue) { updateNewEntryCard(); return; }
+  nf.saving = true; nf.error = '';
+  updateNewEntryCard();
+  const row = { csvRow: 1, title: nf.desc.trim(), ticket: nf.ticket, tag: nf.tag || '',
+    billable: !!nf.billable, startMs: nf.startMs, endMs: nf.endMs };
+  google.script.run
+    .withSuccessHandler(resp => {
+      const r = resp && resp.results && resp.results[0];
+      if (!r || !r.ok) {
+        nf.saving = false;
+        nf.error = 'Could not create: ' + ((r && r.error) || 'no result from the server');
+        updateNewEntryCard();
+        return;
+      }
+      if (nf.tag) { state.ticketTagMemory = state.ticketTagMemory || {}; state.ticketTagMemory[nf.ticket] = nf.tag; }
+      state.calNewFocus = { startMs: nf.startMs, endMs: nf.endMs, ticket: nf.ticket };
+      state.calNew = null;
+      showToast('Entry created.', false);
+      loadDeveloperWeek();   // rebuilds the calendar and the panel; focuses the new entry
+    })
+    .withFailureHandler(err => {
+      nf.saving = false;
+      nf.error = 'Could not create: ' + (err && err.message ? err.message : 'unknown error');
+      updateNewEntryCard();
+    })
+    .importTimeEntries({ dayString: panelDayString(state.weekStartMs, nf.day), rows: [row] });
 }
 
 function cancelCalResize() {
@@ -1936,7 +2314,7 @@ function submitCalResize() {
   if (!p || p.saving) return;
   const entry = (state.weekData?.entries || []).find(x => x.id === p.eid);
   if (!entry) { cancelCalResize(); return; }
-  const startMs = (p.startMs != null) ? p.startMs : Number(entry.start), endMs = p.endMs;
+  const startMs = p.startMs, endMs = p.endMs;
 
   const dirty = document.querySelectorAll('#panelBody .btn-save.enabled').length;
   if (dirty) {
@@ -1944,23 +2322,11 @@ function submitCalResize() {
       ' in the day panel first — saving the time reloads the week.', true);
     return;
   }
-  const key = startMs + '|' + endMs;
-  const dayEntries = (state.weekData.entries || []).filter(o => zoneDayStartMs(o.start) === zoneDayStartMs(startMs));
-  const overlaps = findTimeOverlaps(dayEntries, p.eid, startMs, endMs, Date.now());
-  // v1.26.0: a move that overlaps is refused outright (re-checked here in
-  // case the week changed since the drop); a resize still warns.
-  if (overlaps.length && p.kind === 'move') {
-    showToast('Can\'t move there: it would overlap ' + calOverlapText(overlaps) + '.', true);
-    state.calPending = null;
-    renderCalendar();
-    return;
-  }
-  if (overlaps.length && p.confirmKey !== key) {
-    const o = overlaps[0];
-    showToast('⚠ Overlaps ' + (o.customId ? o.customId + ' ' : '') + fmtHM(o.start) + '–' +
-      (Number(o.durationMs) > 0 ? fmtHM(o.end) : 'now') + (overlaps.length > 1 ? ' and ' + (overlaps.length - 1) + ' more' : '') +
-      '. Click ✓ again to save anyway.', true);
-    p.confirmKey = key;
+  // v1.28.0: calendar edits never save an overlap (✓ is disabled; this also
+  // covers Enter, and re-checks in case the week changed since staging).
+  const overlaps = calMoveOverlaps(entry, startMs, endMs);
+  if (overlaps.length) {
+    showToast('Can\'t save yet: it overlaps ' + calOverlapText(overlaps) + '. Move or resize it until it\'s clear.', true);
     renderCalendar();
     return;
   }
@@ -2026,14 +2392,31 @@ function openDayPanel(dayKey, dayIdx) {
 
   const body = document.getElementById('panelBody');
 
+  // v1.28.0: a New entry draft belongs to one day; opening another day drops it.
+  if (state.calNew && state.calNew.day !== dayIdx) state.calNew = null;
+  const cardHtml = renderNewEntryCard();
+  // Load the tag whitelist / TagRules / ticket memory once the card is in the DOM.
+  const afterCard = () => { if (state.calNew) ensureImportData(() => { refreshAllTagMenus(); nfSuggestTag(); updateNewEntryCard(); }); };
+
+  // v1.28.0: after Create, focus the new entry once the reloaded week has it.
+  if (state.calNewFocus) {
+    const f = state.calNewFocus;
+    const hit = entries.find(e => Number(e.start) === f.startMs && Number(e.end) === f.endMs &&
+      String(e.customId || '').toUpperCase() === f.ticket);
+    if (hit) state.panelFocusId = hit.id;
+    state.calNewFocus = null;
+  }
+
   if (entries.length === 0) {
-    body.innerHTML = '<div class="panel-loading"><span style="font-size:24px;opacity:.3">📭</span><span style="font-size:13px;color:var(--muted)">No entries this day</span></div>';
+    body.innerHTML = cardHtml + '<div class="panel-loading"><span style="font-size:24px;opacity:.3">📭</span><span style="font-size:13px;color:var(--muted)">No entries this day</span></div>';
+    wireNewEntryCard(); afterCard();
     return;
   }
 
-  let html = '<div class="panel-search-status hidden" id="panelSearchStatus"></div>';
+  let html = cardHtml + '<div class="panel-search-status hidden" id="panelSearchStatus"></div>';
   entries.forEach(e => { html += renderEntryRow(e); });
   body.innerHTML = html;
+  wireNewEntryCard(); afterCard();
 
   // v1.23.2: size the description boxes while every row is still visible.
   // A hidden (display:none) textarea measures 0 high, so sizing after the
@@ -2061,6 +2444,7 @@ function autoResize(el) {
 
 function closePanel() {
   document.querySelectorAll('body > .tag-dd-menu').forEach(m => closeTagMenu(m));
+  state.calNew = null;   // v1.28.0: the New entry draft goes with the panel
   state.selectedDayKey = null;
   state.panelSearchKey = null;
   state.panelFocusId = null;
@@ -2253,6 +2637,7 @@ function markDirtyById(eid) {
 
   const saveBtn = document.getElementById('save-' + eid);
   if (saveBtn) saveBtn.classList.toggle('enabled', dirty);
+  updateNewEntryCard();   // v1.28.0: Create waits for unsaved panel edits
 
   const status = document.getElementById('status-' + eid);
   if (status) { status.className = 'save-status'; status.textContent = ''; }
@@ -3968,7 +4353,7 @@ function tagOptionList(selectedTags, source) {
 
 function renderTagDD(entryId, selectedTags, prefix) {
   const sel = JSON.stringify(selectedTags);
-  const source = prefix === 'csv' ? 'csv' : 'ws';
+  const source = (prefix === 'csv' || prefix === 'new') ? 'csv' : 'ws';
   return `<div class="tag-dd" data-eid="${entryId}" data-prefix="${prefix}" data-source="${source}"
     data-orig='${esc(sel)}' data-current='${esc(sel)}'>
     <div class="tag-dd-toggle">
@@ -4082,6 +4467,9 @@ function tagDDSelect(dd, tagName) {
   closeTagMenu(menu);
   if (dd.dataset.prefix === 'entry') markDirtyById(dd.dataset.eid);
   if (dd.dataset.prefix === 'csv')   syncImportTagsFromDOM();
+  if (dd.dataset.prefix === 'new' && state.calNew) {   // v1.28.0: New entry card
+    state.calNew.tag = tagName; state.calNew.tagTouched = true; updateNewEntryCard();
+  }
 }
 
 // ── Delete time entry ────────────────────────────────────────
